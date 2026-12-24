@@ -86,7 +86,7 @@ Priorities: **P0** MVP-critical, **P1** next, **P2** later, **P3** future.
 ### Non-functional / engineering (P0–P1 throughout)
 | ID | Item |
 | --- | --- |
-| B36 | CI (GitHub Actions): typecheck, lint, unit/integration, E2E |
+| B36 | ~~CI (GitHub Actions)~~ removed on request (2026-12-24): run `pnpm typecheck`, `pnpm test`, `pnpm build` locally |
 | B37 | Security tests: file validation, sanitization, no-secret-in-artifacts, path traversal |
 | B38 | A11y checks (axe in E2E), keyboard navigation tests |
 | B39 | Performance test: 1 000-page notebook search/tree |

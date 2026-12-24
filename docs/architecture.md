@@ -120,7 +120,7 @@ flowchart LR
 | ADR-6 | Postgres/pgvector deferred to Phase 4 semantic search; Phase 1–3 search uses local token index in IndexedDB | Avoid unnecessary services; local search is offline-capable |
 | ADR-7 | JSON is canonical, Markdown is a generated projection with a lossy report | Satisfies "JSON como representación canónica y genera Markdown legible"; avoids round-trip loss |
 | ADR-8 | Sync granularity: per-page files + per-page content hash; three-way compare (base/local/remote); explicit conflict resolution | "No sobrescribas cambios remotos silenciosamente" |
-| ADR-9 | Docker + GitHub Actions for CI; Kubernetes only documented as optional and not deployed | Request: k8s only when scale justifies |
+| ADR-9 | No CI workflows in the repository (GitHub Actions workflow removed on request); verification runs locally (`pnpm typecheck`, `pnpm test`, `pnpm build`). Kubernetes only documented as optional and not deployed | Request: k8s only when scale justifies |
 | ADR-10 | Exports: PDF via browser print pipeline (print CSS of the rendered document, images + KaTeX included); HTML via renderer; DOCX via `docx` library mapping block JSON | Works offline; no external service |
 | ADR-11 | State: lightweight Zustand stores over repositories (no server state cache) | Simplicity; single-user local data |
 | ADR-12 | Slug-based paths `chapters/<NN-slug>/<page-slug>.json` derived deterministically from item ids/titles | Human-readable repo layout like the example |
