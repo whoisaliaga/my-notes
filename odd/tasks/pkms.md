@@ -46,22 +46,22 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 
 | ID | Spec | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
-| D1 | S11 | PRD, functional & non-functional requirements, acceptance criteria | inline | — |
-| D2 | S11, S8 | Architecture + component/flow diagrams, source of truth, sync model, decisions/ADRs | inline | — |
-| D3 | S11, S8 | Data model (local IndexedDB + server PostgreSQL) and API contracts | inline | — |
-| D4 | S7, S11 | Wireframes + UI/UX specification (3-panel IDE, a11y, empty/error states) | inline | — |
-| D5 | S4, S10 | Security strategy + GitHub sync strategy (JSON canonical, Markdown projection, conflicts) | inline | — |
-| D6 | S11, S9 | Assumptions, pending decisions, prioritized backlog | inline | — |
-| T1 | S8, S10 | Scaffold app (Next.js + TS + Tailwind + Vitest), tooling, env example | inline | — |
-| T2 | S1, S8 | Local data layer: Dexie schema v1, migrations, repositories, ordering, trash/restore | inline | — |
-| T3 | S1, S7 | Library UI: notebook tree, CRUD, duplicate/move, drag & drop, tags, favorites, archive, trash, TOC | inline | — |
-| T4 | S2 | Block editor (Tiptap): marks, headings, lists, checklists, links, quotes, footnotes, tables, callouts | inline | — |
-| T5 | S2 | Code blocks (highlight), KaTeX math, Mermaid diagrams, autosave + save status | inline | — |
-| T6 | S3 | Assets: upload/paste/drag images, resize/align/caption/alt/replace/delete; PDF attachments; validation | inline | — |
-| T7 | S5 | Global search (title/content/tags), backlinks, templates, focus mode, themes | inline | — |
-| T8 | S5 | Backup/restore, Markdown import/export, notebook export, PDF/HTML/DOCX export | inline | — |
-| T9 | S4 | GitHub integration: OAuth device flow, repo link, manual/auto sync, history, restore, conflicts | inline | — |
-| T10 | S4, S5 | Markdown projection + lossy-format report; offline pending-ops queue and reconnect replay | inline | — |
+| D1 | S11 | PRD, functional & non-functional requirements, acceptance criteria | inline | 26c6408 |
+| D2 | S11, S8 | Architecture + component/flow diagrams, source of truth, sync model, decisions/ADRs | inline | 26c6408 |
+| D3 | S11, S8 | Data model (local IndexedDB + server PostgreSQL) and API contracts | inline | 26c6408 |
+| D4 | S7, S11 | Wireframes + UI/UX specification (3-panel IDE, a11y, empty/error states) | inline | 26c6408 |
+| D5 | S4, S10 | Security strategy + GitHub sync strategy (JSON canonical, Markdown projection, conflicts) | inline | 26c6408 |
+| D6 | S11, S9 | Assumptions, pending decisions, prioritized backlog | inline | 26c6408 |
+| T1 | S8, S10 | Scaffold app (Next.js + TS + Tailwind + Vitest), tooling, env example | inline | 9710c05 |
+| T2 | S1, S8 | Local data layer: Dexie schema v1, migrations, repositories, ordering, trash/restore | inline | 48c7edb |
+| T3 | S1, S7 | Library UI: notebook tree, CRUD, duplicate/move, drag & drop, tags, favorites, archive, trash, TOC | inline | 9710c05, f2dd044 |
+| T4 | S2 | Block editor (Tiptap): marks, headings, lists, checklists, links, quotes, footnotes, tables, callouts | inline | 9710c05 |
+| T5 | S2 | Code blocks (highlight), KaTeX math, Mermaid diagrams, autosave + save status | inline | 9710c05, f2dd044 |
+| T6 | S3 | Assets: upload/paste/drag images, resize/align/caption/alt/replace/delete; PDF attachments; validation | inline | 48c7edb, 9710c05 |
+| T7 | S5 | Global search (title/content/tags), backlinks, templates, focus mode, themes | inline | 9710c05 (backlinks pending) |
+| T8 | S5 | Backup/restore, Markdown import/export, notebook export, PDF/HTML/DOCX export | inline | 9710c05 (PDF/HTML/DOCX pending) |
+| T9 | S4 | GitHub integration: OAuth device flow, repo link, manual/auto sync, history, restore, conflicts | inline | in progress (worker) |
+| T10 | S4, S5 | Markdown projection + lossy-format report; offline pending-ops queue and reconnect replay | inline | 48c7edb (engine in progress) |
 | T11 | S12 | Tauri desktop packaging | inline | — |
 | T12 | S6, S9 | Academic: DOI/BibTeX references, IEEE/APA citations, bidirectional links, knowledge graph | inline | — |
 | T13 | S6, S9 | AI assistant, semantic search (pgvector), exam generation, real-time collaboration | inline | — |
