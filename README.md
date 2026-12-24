@@ -23,7 +23,8 @@ Design deliverables first (see [`docs/`](docs)) and implementation by phases (se
 | Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | `src/data/*.test.ts` (validation/storage) + browser smoke (clipboard image paste → reload persisted, PDF attachment card) |
 | GitHub sync engine (transports, three-way decision, conflict records + resolution, public-repo guard, outbox replay, lossy report) | done (logic + tests; no UI yet) | `src/sync/syncEngine.test.ts` + `githubTransport.test.ts` (23 tests) |
 | OAuth UI, repo link/create UI, conflict UI, history/restore UI, auto-sync, remote asset download, foreign repo import | **not implemented** | Phase 3 |
-| PDF/DOCX/HTML export, Markdown import, wiki links/backlinks, Tauri shell, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
+| Desktop app (Tauri 2, Linux): native window, static frontend embed, persistent IndexedDB in the app data dir, `.deb` bundle (AppImage not built, see docs/desktop.md) | done | window + full AT-SPI tree verified on Ubuntu 26.10; WebKit `IndexedDB.sqlite3` created with all 10 stores under `~/.local/share/dev.mynotes.pkms` |
+| PDF/DOCX/HTML export, Markdown import, wiki links/backlinks, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
 
 Nothing in "not implemented" is simulated: the UI shows "Phase 3" placeholders instead of fake
 sync buttons.

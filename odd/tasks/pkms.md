@@ -62,7 +62,7 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 | T8 | S5 | Backup/restore, Markdown import/export, notebook export, PDF/HTML/DOCX export | inline | 9710c05 (PDF/HTML/DOCX pending) |
 | T9 | S4 | GitHub integration: OAuth device flow, repo link, manual/auto sync, history, restore, conflicts | inline | in progress (worker) |
 | T10 | S4, S5 | Markdown projection + lossy-format report; offline pending-ops queue and reconnect replay | inline | 48c7edb (engine in progress) |
-| T11 | S12 | Tauri desktop packaging | inline | — |
+| T11 | S12 | Tauri 2 desktop shell, static export, icons, .deb bundle (5de84dc) | inline | 5de84dc |
 | T12 | S6, S9 | Academic: DOI/BibTeX references, IEEE/APA citations, bidirectional links, knowledge graph | inline | — |
 | T13 | S6, S9 | AI assistant, semantic search (pgvector), exam generation, real-time collaboration | inline | — |
 

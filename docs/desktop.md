@@ -4,7 +4,7 @@ The same Next.js frontend is bundled as a native desktop app with a Tauri 2 shel
 
 - `src-tauri/` — Rust shell (window + Tauri protocol only; no filesystem/shell/network plugins).
 - `pnpm build:desktop` — static export of the frontend into `out/` (`NEXT_OUTPUT=export`).
-- `tauri.conf.json` — window size, CSP, bundle targets (`deb`, `appimage`), icons.
+- `tauri.conf.json` — window size, CSP, bundle target (`deb`), icons.
 - Minimal capability: `core:default` for the `main` window only.
 - Storage: the webview's IndexedDB lives in the app's data directory (persistent across restarts).
 - IndexedDB origin is the Tauri app protocol, so data written by the web version (http://localhost:3000)
@@ -42,11 +42,17 @@ pnpm desktop:build   # static export + cargo release + bundles
 Artifacts (under `src-tauri/target/release/`):
 
 - `my-notes` — standalone binary (needs runtime libs already present on Ubuntu desktop)
-- `bundle/deb/my-notes_0.1.0_amd64.deb` — install with `sudo dpkg -i ...` (or `sudo apt install ./...deb`)
-- `bundle/appimage/my-notes_0.1.0_amd64.AppImage` — `chmod +x` and run
+- `bundle/deb/my-notes_0.1.0_amd64.deb` — install with `sudo apt install ./...deb`
+
+AppImage is intentionally not in `bundle.targets`: on Ubuntu 26.10 Tauri's bundled
+`linuxdeploy-plugin-gtk` fails (GLib schema copy conflict) and AppImages need FUSE 2, which
+Ubuntu ships as FUSE 3 only. Re-add `"appimage"` to `bundle.targets` on a distro where it works.
 
 After installing the `.deb`, `my-notes` appears in the application menu (category Productivity)
-with its icon.
+with its icon. You can also run the standalone binary `src-tauri/target/release/my-notes` directly.
+
+If the window does not appear on a Wayland session (WebKitGTK DMABUF / compositor quirk), launch
+with `GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 my-notes`.
 
 ## Data location & backup
 

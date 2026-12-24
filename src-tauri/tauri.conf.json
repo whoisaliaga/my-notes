@@ -28,7 +28,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage"],
+    "targets": [
+      "deb"
+    ],
     "category": "Productivity",
     "shortDescription": "Local-first personal knowledge base",
     "longDescription": "Local-first personal knowledge management for engineering study, research and teaching. Works offline, stores everything on this device and keeps your data portable.",
