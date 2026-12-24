@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useWorkspace } from "@/state/workspace";
+import { useWorkspace, type InspectorTab } from "@/state/workspace";
 import { useCompact } from "./useCompact";
 
 export interface PanelState {
@@ -10,6 +10,8 @@ export interface PanelState {
   showRight: boolean;
   toggleLeft: () => void;
   toggleRight: () => void;
+  /** Open the inspector on a given tab, regardless of the current viewport layout. */
+  openRight: (tab?: InspectorTab) => void;
 }
 
 /**
@@ -26,6 +28,7 @@ export function usePanels(): PanelState {
   const selectedItemId = useWorkspace((s) => s.selectedItemId);
   const rightPanelForcedOpen = useWorkspace((s) => s.rightPanelForcedOpen);
   const setRightPanelForcedOpen = useWorkspace((s) => s.setRightPanelForcedOpen);
+  const setInspectorTab = useWorkspace((s) => s.setInspectorTab);
 
   useEffect(() => {
     // Once an item is selected the inspector follows the normal rule again.
@@ -62,5 +65,17 @@ export function usePanels(): PanelState {
     }
   };
 
-  return { compact, showLeft, showRight, toggleLeft, toggleRight };
+  const openRight = (tab?: InspectorTab): void => {
+    if (tab) setInspectorTab(tab);
+    if (compact) {
+      setCompactPanel("right");
+      return;
+    }
+    if (!showRight) {
+      if (selectedItemId === null) setRightPanelForcedOpen(true);
+      void updateSettings({ rightCollapsed: false });
+    }
+  };
+
+  return { compact, showLeft, showRight, toggleLeft, toggleRight, openRight };
 }

@@ -14,6 +14,7 @@ import {
   ListIndentDecrease,
   ListIndentIncrease,
   Minus,
+  MoreHorizontal,
   Paperclip,
   Redo2,
   Strikethrough,
@@ -26,7 +27,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { insertFilesAtSelection } from "@/editor/extensions";
 
 const FONT_FAMILIES: { label: string; value: string }[] = [
@@ -225,7 +226,7 @@ function ToolButton({
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={`inline-flex h-7 min-w-7 items-center justify-center rounded px-1.5 text-sm hover:bg-hover disabled:opacity-40 ${
-        pressed ? "bg-active" : ""
+        pressed ? "bg-active text-[color:var(--accent)]" : ""
       }`}
     >
       {icon}
@@ -237,15 +238,11 @@ function Icon({ as: Comp, className }: { as: LucideIcon; className?: string }) {
   return <Comp size={16} aria-hidden className={className} />;
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="flex items-center gap-0.5 border-r border-app pr-1.5 mr-1.5 last:border-r-0">
-      {children}
-    </div>
-  );
+function Divider() {
+  return <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-[color:var(--border)]" />;
 }
 
-const selectClass = "h-7 rounded border border-app bg-panel px-1 text-xs";
+const selectClass = "tb-select";
 
 export function Toolbar({
   editor,
@@ -261,6 +258,24 @@ export function Toolbar({
   });
   const imageInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
 
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => {
     fn(editor.chain().focus());
@@ -295,17 +310,16 @@ export function Toolbar({
   };
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Editor toolbar"
-      className="flex flex-wrap items-center gap-y-1 border-b border-app bg-panel px-2 py-1"
-    >
-      <Group label="History">
+    <div ref={wrapperRef} className="relative">
+      <div
+        role="toolbar"
+        aria-label="Editor toolbar"
+        className="thin-scroll flex items-center gap-1 overflow-x-auto whitespace-nowrap px-3 py-1.5"
+      >
         <ToolButton label="Undo" shortcut="Mod-Z" disabled={!snap.canUndo} onClick={() => run((c) => c.undo().run())} icon={<Icon as={Undo2} />} />
         <ToolButton label="Redo" shortcut="Mod-Shift-Z" disabled={!snap.canRedo} onClick={() => run((c) => c.redo().run())} icon={<Icon as={Redo2} />} />
-      </Group>
+        <Divider />
 
-      <Group label="Block type">
         <select
           aria-label="Block type"
           title="Block type"
@@ -339,11 +353,8 @@ export function Toolbar({
             ))}
           </select>
         ) : null}
-        <ToolButton label="Table (3×3)" icon={<Icon as={TableIcon} />} onClick={() => run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())} />
-        <ToolButton label="Horizontal rule" icon={<Icon as={Minus} />} onClick={() => run((c) => c.setHorizontalRule().run())} />
-      </Group>
+        <Divider />
 
-      <Group label="Marks">
         <ToolButton label="Bold" shortcut="Mod-B" pressed={snap.bold} onClick={() => run((c) => c.toggleBold().run())} icon={<span className="font-bold" aria-hidden>B</span>} />
         <ToolButton label="Italic" shortcut="Mod-I" pressed={snap.italic} onClick={() => run((c) => c.toggleItalic().run())} icon={<Icon as={Italic} />} />
         <ToolButton label="Underline" shortcut="Mod-U" pressed={snap.underline} onClick={() => run((c) => c.toggleUnderline().run())} icon={<Icon as={Underline} />} />
@@ -361,98 +372,28 @@ export function Toolbar({
           />
         </label>
         <ToolButton label="Clear text color" disabled={!snap.color} onClick={() => run((c) => c.unsetColor().run())} icon={<span aria-hidden className="text-xs">×</span>} />
-        <select
-          aria-label="Font family"
-          title="Font family"
-          className={selectClass}
-          value={snap.fontFamily}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value) run((c) => c.setFontFamily(value).run());
-            else run((c) => c.unsetFontFamily().run());
-          }}
-        >
-          {FONT_FAMILIES.map((font) => (
-            <option key={font.label} value={font.value}>
-              {font.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Font size"
-          title="Font size"
-          className={selectClass}
-          value={snap.fontSize}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value) run((c) => c.setFontSize(value).run());
-            else run((c) => c.unsetFontSize().run());
-          }}
-        >
-          <option value="">Size</option>
-          {FONT_SIZES.map((size) => (
-            <option key={size} value={`${size}px`}>
-              {size}px
-            </option>
-          ))}
-        </select>
-      </Group>
+        <Divider />
 
-      <Group label="Alignment, indentation and spacing">
-        {ALIGNMENTS.map((align) => {
-          const icon = align === "left" ? TextAlignStart : align === "center" ? AlignCenter : align === "right" ? TextAlignEnd : TextAlignJustify;
-          return (
-            <ToolButton
-              key={align}
-              label={`Align ${align}`}
-              pressed={snap.align === align}
-              onClick={() => run((c) => c.setTextAlign(align).run())}
-              icon={<Icon as={icon} />}
-            />
-          );
-        })}
-        <ToolButton label="Increase indent" shortcut="Tab in lists" onClick={indent} icon={<Icon as={ListIndentIncrease} />} />
-        <ToolButton label="Decrease indent" shortcut="Shift-Tab in lists" onClick={outdent} icon={<Icon as={ListIndentDecrease} />} />
-        <select
-          aria-label="Line height"
-          title="Line height"
-          className={selectClass}
-          value={snap.lineHeight}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value) run((c) => c.setLineHeight(value).run());
-            else run((c) => c.unsetLineHeight().run());
-          }}
-        >
-          <option value="">Line height</option>
-          {LINE_HEIGHTS.map((lh) => (
-            <option key={lh} value={lh}>
-              {lh}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Block spacing"
-          title="Block spacing"
-          className={selectClass}
-          defaultValue="0.5rem"
-          onChange={(event) => onBlockSpacingChange?.(event.target.value)}
-        >
-          {BLOCK_SPACINGS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </Group>
-
-      <Group label="Insert">
         <ToolButton label="Link" pressed={snap.link} onClick={setLink} icon={<Icon as={LinkIcon} />} />
         <ToolButton label="Insert image" icon={<Icon as={ImageIcon} />} onClick={() => imageInput.current?.click()} />
         <ToolButton label="Attach PDF" icon={<Icon as={Paperclip} />} onClick={() => pdfInput.current?.click()} />
-        <ToolButton label="Insert footnote" icon={<Icon as={Superscript} />} onClick={() => run((c) => c.insertFootnote().run())} />
-        <ToolButton label="Move block up" shortcut="Alt-Shift-ArrowUp" icon={<Icon as={ArrowUp} />} onClick={() => run((c) => c.moveBlockUp().run())} />
-        <ToolButton label="Move block down" shortcut="Alt-Shift-ArrowDown" icon={<Icon as={ArrowDown} />} onClick={() => run((c) => c.moveBlockDown().run())} />
+        <Divider />
+
+        <button
+          type="button"
+          aria-label="More formatting options"
+          title="More formatting options"
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setMoreOpen((v) => !v)}
+          className={`inline-flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-hover ${
+            moreOpen ? "bg-active text-[color:var(--accent)]" : "text-muted"
+          }`}
+        >
+          <MoreHorizontal size={16} aria-hidden />
+        </button>
+
         <input
           ref={imageInput}
           type="file"
@@ -477,8 +418,133 @@ export function Toolbar({
             event.target.value = "";
           }}
         />
-      </Group>
+      </div>
 
+      {moreOpen ? (
+        <div
+          role="dialog"
+          aria-label="More formatting options"
+          className="absolute left-3 top-full z-40 mt-1 w-80 rounded-lg border border-app bg-panel p-3 text-xs shadow-pop"
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-muted">Font family</span>
+              <select
+                aria-label="Font family"
+                className={`${selectClass} w-full`}
+                value={snap.fontFamily}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value) run((c) => c.setFontFamily(value).run());
+                  else run((c) => c.unsetFontFamily().run());
+                }}
+              >
+                {FONT_FAMILIES.map((font) => (
+                  <option key={font.label} value={font.value}>
+                    {font.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-muted">Font size</span>
+              <select
+                aria-label="Font size"
+                className={`${selectClass} w-full`}
+                value={snap.fontSize}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value) run((c) => c.setFontSize(value).run());
+                  else run((c) => c.unsetFontSize().run());
+                }}
+              >
+                <option value="">Default</option>
+                {FONT_SIZES.map((size) => (
+                  <option key={size} value={`${size}px`}>
+                    {size}px
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-muted">Line height</span>
+              <select
+                aria-label="Line height"
+                className={`${selectClass} w-full`}
+                value={snap.lineHeight}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value) run((c) => c.setLineHeight(value).run());
+                  else run((c) => c.unsetLineHeight().run());
+                }}
+              >
+                <option value="">Default</option>
+                {LINE_HEIGHTS.map((lh) => (
+                  <option key={lh} value={lh}>
+                    {lh}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-muted">Block spacing</span>
+              <select
+                aria-label="Block spacing"
+                className={`${selectClass} w-full`}
+                defaultValue="0.5rem"
+                onChange={(event) => onBlockSpacingChange?.(event.target.value)}
+              >
+                {BLOCK_SPACINGS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-3 border-t border-app pt-2">
+            <span className="text-muted">Alignment and blocks</span>
+            <div className="mt-1 flex flex-wrap items-center gap-0.5">
+              {ALIGNMENTS.map((align) => {
+                const icon =
+                  align === "left"
+                    ? TextAlignStart
+                    : align === "center"
+                      ? AlignCenter
+                      : align === "right"
+                        ? TextAlignEnd
+                        : TextAlignJustify;
+                return (
+                  <ToolButton
+                    key={align}
+                    label={`Align ${align}`}
+                    pressed={snap.align === align}
+                    onClick={() => run((c) => c.setTextAlign(align).run())}
+                    icon={<Icon as={icon} />}
+                  />
+                );
+              })}
+              <Divider />
+              <ToolButton label="Increase indent" shortcut="Tab in lists" onClick={indent} icon={<Icon as={ListIndentIncrease} />} />
+              <ToolButton label="Decrease indent" shortcut="Shift-Tab in lists" onClick={outdent} icon={<Icon as={ListIndentDecrease} />} />
+              <Divider />
+              <ToolButton label="Move block up" shortcut="Alt-Shift-ArrowUp" icon={<Icon as={ArrowUp} />} onClick={() => run((c) => c.moveBlockUp().run())} />
+              <ToolButton label="Move block down" shortcut="Alt-Shift-ArrowDown" icon={<Icon as={ArrowDown} />} onClick={() => run((c) => c.moveBlockDown().run())} />
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-app pt-2">
+            <ToolButton
+              label="Table (3×3)"
+              icon={<Icon as={TableIcon} />}
+              onClick={() => run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+            />
+            <ToolButton label="Horizontal rule" icon={<Icon as={Minus} />} onClick={() => run((c) => c.setHorizontalRule().run())} />
+            <ToolButton label="Insert footnote" icon={<Icon as={Superscript} />} onClick={() => run((c) => c.insertFootnote().run())} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -5,16 +5,21 @@ import { useWorkspace } from "@/state/workspace";
 import { usePanels } from "./usePanels";
 
 function Harness() {
-  const { showLeft, showRight, toggleLeft, toggleRight } = usePanels();
+  const { showLeft, showRight, toggleLeft, toggleRight, openRight } = usePanels();
+  const tab = useWorkspace((s) => s.inspectorTab);
   return (
     <div>
       <span data-testid="left">{String(showLeft)}</span>
       <span data-testid="right">{String(showRight)}</span>
+      <span data-testid="tab">{tab}</span>
       <button type="button" onClick={toggleLeft}>
         toggle-left
       </button>
       <button type="button" onClick={toggleRight}>
         toggle-right
+      </button>
+      <button type="button" onClick={() => openRight("props")}>
+        open-props
       </button>
     </div>
   );
@@ -26,6 +31,17 @@ beforeEach(() => {
     selectedItemId: null,
     rightPanelForcedOpen: false,
     compactPanel: null,
+    inspectorTab: "index",
+  });
+});
+
+describe("openRight", () => {
+  it("opens the inspector visible with the requested tab from the editor header", () => {
+    render(<Harness />);
+    expect(screen.getByTestId("right").textContent).toBe("false");
+    fireEvent.click(screen.getByText("open-props"));
+    expect(screen.getByTestId("right").textContent).toBe("true");
+    expect(screen.getByTestId("tab").textContent).toBe("props");
   });
 });
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { FilePlus2, Loader2, NotebookPen } from "lucide-react";
+import { FilePlus2, ListTree, Loader2, NotebookPen, Paintbrush } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ancestorChain } from "@/domain/tree";
 import { EditorPane } from "@/editor/EditorPane";
 import { useWorkspace } from "@/state/workspace";
+import { usePanels } from "./usePanels";
 
 function SavePill() {
   const status = useWorkspace((s) => s.saveStatus);
@@ -48,6 +49,7 @@ export function CenterPane() {
   const setDialog = useWorkspace((s) => s.setDialog);
   const notify = useWorkspace((s) => s.notify);
   const createSampleNotebook = useWorkspace((s) => s.createSampleNotebook);
+  const { openRight } = usePanels();
 
   const notebook = notebooks.find((n) => n.id === selectedNotebookId);
   const item = items.find((i) => i.id === selectedItemId);
@@ -115,13 +117,31 @@ export function CenterPane() {
 
   return (
     <main id="pkms-main" className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app" aria-label="Editor">
-      <div className="pkms-no-print flex items-center gap-2 border-b border-app px-4 py-1.5 text-xs text-muted">
+      <div className="pkms-no-print flex items-center gap-1.5 border-b border-app px-4 py-1.5 text-xs text-muted">
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1 truncate">
           <span>{notebook.title}</span>
           {chain.map((node) => (
             <span key={node.id}> › {node.title}</span>
           ))}
         </nav>
+        <button
+          type="button"
+          className="icon-btn !p-1"
+          aria-label="Open table of contents"
+          title="Open table of contents (Index)"
+          onClick={() => openRight("index")}
+        >
+          <ListTree size={15} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn !p-1"
+          aria-label="Edit notebook appearance"
+          title="Edit notebook logo and cover"
+          onClick={() => setDialog({ kind: "notebook", notebookId: notebook.id })}
+        >
+          <Paintbrush size={15} aria-hidden />
+        </button>
         {isPage ? <SavePill /> : null}
       </div>
 
@@ -172,28 +192,7 @@ export function CenterPane() {
           </div>
         </div>
       ) : (
-        <div className="thin-scroll flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl px-6 pb-24 pt-6">
-            <input
-              aria-label="Page title"
-              className="w-full bg-transparent text-3xl font-bold outline-none placeholder:text-muted"
-              placeholder="Untitled page"
-              value={title}
-              maxLength={200}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => void commitTitle()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-            />
-            <div className="mt-4">
-              <EditorPane key={item.id} itemId={item.id} notebookId={notebook.id} />
-            </div>
-          </div>
-        </div>
+        <EditorPane key={item.id} itemId={item.id} notebookId={notebook.id} />
       )}
     </main>
   );

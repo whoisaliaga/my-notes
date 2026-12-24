@@ -18,9 +18,9 @@ import {
   Trash2,
   FolderOpen,
 } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { containsFolded } from "@/domain/text";
-import { childrenOf, descendantIds } from "@/domain/tree";
+import { ancestorChain, childrenOf, descendantIds } from "@/domain/tree";
 import type { Item, Notebook } from "@/domain/types";
 import { useWorkspace } from "@/state/workspace";
 import { NotebookLogo } from "./NotebookLogo";
@@ -75,6 +75,22 @@ export function LibraryPanel() {
   const trashedItems = items.filter((i) => i.trashedAt !== null);
 
   const hasFilterableContent = Boolean(selectedNotebookId) && liveItems.length > 0;
+
+  // Keep the active notebook and the path to the selected page expanded so the current
+  // document is always visible in the tree (e.g. after Ctrl+K navigation or a reload).
+  useEffect(() => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      if (selectedNotebookId && next.delete(`nb:${selectedNotebookId}`)) changed = true;
+      if (selectedItemId) {
+        for (const node of ancestorChain(liveItems, selectedItemId)) {
+          if (next.delete(node.id)) changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [selectedNotebookId, selectedItemId, liveItems]);
 
   const visibleIds = useMemo(() => {
     if (!selectedNotebookId) return [] as string[];
@@ -315,7 +331,8 @@ export function LibraryPanel() {
             if (dropTarget?.id === item.id) setDropTarget(null);
           }}
           onDrop={(e) => onItemDrop(e, item, drop ?? "after")}
-          onClick={() => void (isChapter ? selectItem(item.id) : selectItem(item.id))}
+          aria-current={isSelected ? "page" : undefined}
+          onClick={() => void selectItem(item.id)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && editingId === item.id) return;
             if (e.target === e.currentTarget) onTreeKeyDown(e as unknown as ReactKeyboardEvent<HTMLDivElement>);
@@ -333,7 +350,7 @@ export function LibraryPanel() {
             <button
               type="button"
               aria-label={isCollapsed ? "Expand chapter" : "Collapse chapter"}
-              className="rounded p-0.5 text-muted hover:bg-hover"
+              className="rounded p-1 text-muted hover:bg-hover hover:text-app"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleCollapsed(item.id);
@@ -363,13 +380,13 @@ export function LibraryPanel() {
             <span className="min-w-0 flex-1 truncate">{item.title}</span>
           )}
           {item.favorite ? <Star size={12} className="shrink-0 text-[color:var(--warning)]" aria-label="Favorite" /> : null}
-          <span className="flex shrink-0 items-center gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <span className={`flex shrink-0 items-center gap-1 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
             {isChapter ? (
               <button
                 type="button"
                 title="New page in chapter"
                 aria-label={`New page in ${item.title}`}
-                className="rounded p-0.5 text-muted hover:bg-hover"
+                className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                 onClick={(e) => {
                   e.stopPropagation();
                   void createItem({ notebookId: item.notebookId, parentId: item.id, kind: "page", title: "Untitled page" });
@@ -382,7 +399,7 @@ export function LibraryPanel() {
               type="button"
               title="Actions"
               aria-label={`Actions for ${item.title}`}
-              className="rounded p-0.5 text-muted hover:bg-hover"
+              className="rounded p-1 text-muted hover:bg-hover hover:text-app"
               onClick={(e) => {
                 e.stopPropagation();
                 setMenuKey(menuKey === key ? null : key);
@@ -608,7 +625,7 @@ export function LibraryPanel() {
                     <button
                       type="button"
                       aria-label={isSelected && !collapsed.has(`nb:${nb.id}`) ? "Collapse notebook" : "Expand notebook"}
-                      className="rounded p-0.5 text-muted hover:bg-hover"
+                      className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                       onClick={(e) => {
                         e.stopPropagation();
                         if (!isSelected) {
@@ -657,12 +674,12 @@ export function LibraryPanel() {
                     ) : (
                       <span className="min-w-0 flex-1 truncate font-medium">{nb.title}</span>
                     )}
-                    <span className="flex shrink-0 items-center gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <span className={`flex shrink-0 items-center gap-1 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
                       <button
                         type="button"
                         title="New chapter"
                         aria-label={`New chapter in ${nb.title}`}
-                        className="rounded p-0.5 text-muted hover:bg-hover"
+                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                         onClick={(e) => {
                           e.stopPropagation();
                           void createItem({ notebookId: nb.id, kind: "chapter", title: "Untitled chapter" });
@@ -674,7 +691,7 @@ export function LibraryPanel() {
                         type="button"
                         title="New page"
                         aria-label={`New page in ${nb.title}`}
-                        className="rounded p-0.5 text-muted hover:bg-hover"
+                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                         onClick={(e) => {
                           e.stopPropagation();
                           void createItem({ notebookId: nb.id, kind: "page", title: "Untitled page" });
@@ -686,7 +703,7 @@ export function LibraryPanel() {
                         type="button"
                         title="Notebook actions"
                         aria-label={`Actions for ${nb.title}`}
-                        className="rounded p-0.5 text-muted hover:bg-hover"
+                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                         onClick={(e) => {
                           e.stopPropagation();
                           setMenuKey(menuKey === key ? null : key);
@@ -812,7 +829,7 @@ export function LibraryPanel() {
                     <button
                       type="button"
                       aria-label={`Restore ${nb.title}`}
-                      className="rounded p-0.5 text-muted hover:bg-hover"
+                      className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                       onClick={() => void restoreNotebook(nb.id)}
                     >
                       <RotateCcw size={13} />
@@ -844,7 +861,7 @@ export function LibraryPanel() {
                       <button
                         type="button"
                         aria-label={`Restore ${it.title}`}
-                        className="rounded p-0.5 text-muted hover:bg-hover"
+                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
                         onClick={() => void restoreItem(it.id)}
                       >
                         <RotateCcw size={13} />

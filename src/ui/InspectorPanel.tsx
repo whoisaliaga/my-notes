@@ -6,10 +6,10 @@ import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { extractHeadings } from "@/domain/toc";
 import type { DocNode } from "@/domain/types";
 import { getRepository } from "@/data/clientRepos";
-import { useWorkspace } from "@/state/workspace";
+import { useWorkspace, type InspectorTab } from "@/state/workspace";
 import { downloadBlob } from "./download";
 
-type Tab = "index" | "props" | "refs";
+type Tab = InspectorTab;
 
 function collectLinks(doc: DocNode): string[] {
   const out = new Set<string>();
@@ -24,7 +24,8 @@ function collectLinks(doc: DocNode): string[] {
 }
 
 export function InspectorPanel() {
-  const [tab, setTab] = useState<Tab>("index");
+  const tab = useWorkspace((s) => s.inspectorTab);
+  const setTab = useWorkspace((s) => s.setInspectorTab);
   const doc = useWorkspace((s) => s.doc);
   const item = useWorkspace((s) => s.items.find((i) => i.id === s.selectedItemId));
   const notebook = useWorkspace((s) => s.notebooks.find((n) => n.id === s.selectedNotebookId));

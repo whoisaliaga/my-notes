@@ -84,6 +84,8 @@ describe("SearchDialog (command palette)", () => {
     });
     useWorkspace.setState({ notebooks: [nb] });
     await useWorkspace.getState().selectNotebook(nb.id);
+    // Deselect without touching the DB so clicking the hit is what re-selects the page.
+    useWorkspace.setState({ selectedItemId: null, doc: null });
 
     render(<SearchDialog />);
     const input = screen.getByLabelText("Search notes or run a command");

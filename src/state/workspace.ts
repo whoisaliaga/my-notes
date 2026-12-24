@@ -25,6 +25,8 @@ export interface Toast {
   message: string;
 }
 
+export type InspectorTab = "index" | "props" | "refs";
+
 export type DialogState =
   | { kind: "notebook"; notebookId?: string }
   | {
@@ -63,6 +65,7 @@ interface WorkspaceState {
   compactPanel: "left" | "right" | null;
   /** Session-only override: user opened the right panel while no item is selected. */
   rightPanelForcedOpen: boolean;
+  inspectorTab: InspectorTab;
 
   init: () => Promise<void>;
   selectNotebook: (id: string | null) => Promise<void>;
@@ -77,6 +80,7 @@ interface WorkspaceState {
   setSearchOpen: (open: boolean) => void;
   setCompactPanel: (panel: "left" | "right" | null) => void;
   setRightPanelForcedOpen: (open: boolean) => void;
+  setInspectorTab: (tab: InspectorTab) => void;
   createSampleNotebook: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
 
@@ -133,6 +137,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   templates: [],
   compactPanel: null,
   rightPanelForcedOpen: false,
+  inspectorTab: "index",
 
   async init() {
     const repo = getRepository();
@@ -223,6 +228,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   setRightPanelForcedOpen(open) {
     set({ rightPanelForcedOpen: open });
+  },
+
+  setInspectorTab(tab) {
+    set({ inspectorTab: tab });
   },
 
   /** Onboarding: create a real notebook that showcases chapters, subchapters and pages. */

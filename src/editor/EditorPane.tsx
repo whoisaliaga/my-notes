@@ -4,7 +4,7 @@ import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { GripVertical } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { DocNode } from "@/domain/types";
 import { buildExtensions, insertFilesAtSelection } from "@/editor/extensions";
 import { Toolbar } from "@/editor/Toolbar";
@@ -24,13 +24,36 @@ function reportError(message: string): void {
 }
 
 /**
- * Block editor for one page. Parents render it with `key={itemId}` so each page gets a fresh editor.
- * The initial document is read once on mount; edits flow back to the workspace store via `updateDoc`.
+ * Block editor for one page: a pinned single-row toolbar at the top of the editor panel and a
+ * scrollable, max-measure column holding the page title and the ProseMirror document.
+ * Parents render it with `key={itemId}` so each page gets a fresh editor.
  */
 export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
   const [extensions] = useState(() => buildExtensions({ notebookId, onError: reportError }));
   const [initialDoc] = useState(() => useWorkspace.getState().doc);
   const [blockSpacing, setBlockSpacing] = useState("0.5rem");
+
+  const storedTitle = useWorkspace((s) => s.items.find((i) => i.id === itemId)?.title ?? "");
+  const [title, setTitle] = useState(storedTitle);
+
+  useEffect(() => {
+    setTitle(storedTitle);
+  }, [storedTitle]);
+
+  const commitTitle = async (): Promise<void> => {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setTitle(storedTitle);
+      return;
+    }
+    if (trimmed === storedTitle) return;
+    try {
+      await useWorkspace.getState().updateItem(itemId, { title: trimmed });
+    } catch (err) {
+      useWorkspace.getState().notify("error", err instanceof Error ? err.message : "Could not rename page");
+      setTitle(storedTitle);
+    }
+  };
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -83,14 +106,38 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
       className="flex min-h-0 flex-1 flex-col"
       style={{ "--editor-block-spacing": blockSpacing } as CSSProperties}
     >
-      {editor ? <Toolbar editor={editor} onBlockSpacingChange={setBlockSpacing} /> : null}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {editor ? (
-          <DragHandle editor={editor} className="pkms-drag-handle">
-            <GripVertical size={16} aria-hidden />
-          </DragHandle>
-        ) : null}
-        <EditorContent editor={editor} className="pkms-editor" />
+      {editor ? (
+        <div className="pkms-no-print shrink-0 border-b border-app bg-panel">
+          <Toolbar editor={editor} onBlockSpacingChange={setBlockSpacing} />
+        </div>
+      ) : null}
+
+      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-6 pb-24 pt-6">
+          <input
+            aria-label="Page title"
+            className="w-full bg-transparent text-3xl font-bold outline-none placeholder:text-muted"
+            placeholder="Untitled page"
+            value={title}
+            maxLength={200}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={() => void commitTitle()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                (event.target as HTMLInputElement).blur();
+              }
+            }}
+          />
+          <div className="mt-4">
+            {editor ? (
+              <DragHandle editor={editor} className="pkms-drag-handle">
+                <GripVertical size={16} aria-hidden />
+              </DragHandle>
+            ) : null}
+            <EditorContent editor={editor} className="pkms-editor" />
+          </div>
+        </div>
       </div>
     </div>
   );

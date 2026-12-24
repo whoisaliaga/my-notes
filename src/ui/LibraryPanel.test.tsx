@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setAssetRepositoryForTests, setRepositoryForTests } from "@/data/clientRepos";
 import { createDatabase, type PkmsDatabase } from "@/data/db";
@@ -127,5 +127,32 @@ describe("LibraryPanel", () => {
     await waitFor(async () => {
       expect((await repo.getItem(page.id)).title).toBe("New title");
     });
+  });
+
+  it("auto-expands the active notebook path and marks the current page with aria-current", async () => {
+    const nb = await repo.createNotebook({ title: "Docker" });
+    const ch = await repo.createItem({ notebookId: nb.id, kind: "chapter", title: "UNIDAD 01" });
+    const page = await repo.createItem({ notebookId: nb.id, parentId: ch.id, kind: "page", title: "Introducción" });
+    await useWorkspace.getState().init();
+
+    render(<LibraryPanel />);
+    expect(await screen.findByText("Introducción")).toBeInTheDocument();
+
+    // A page selected from elsewhere (e.g. Ctrl+K) is marked as current.
+    const row = screen.getByText("Introducción").closest('[role="row"]');
+    expect(row).toHaveAttribute("aria-current", "page");
+
+    // Collapsing the chapter hides the page; navigating away and back to the page re-expands it.
+    fireEvent.click(screen.getByLabelText("Collapse chapter"));
+    expect(screen.queryByText("Introducción")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await useWorkspace.getState().selectItem(null);
+    });
+    await act(async () => {
+      await useWorkspace.getState().selectItem(page.id);
+    });
+    expect(await screen.findByText("Introducción")).toBeInTheDocument();
+    expect(screen.getByText("Introducción").closest('[role="row"]')).toHaveAttribute("aria-current", "page");
   });
 });
