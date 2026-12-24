@@ -117,7 +117,7 @@ export function CenterPane() {
 
   return (
     <main id="pkms-main" className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app" aria-label="Editor">
-      <div className="pkms-no-print flex items-center gap-1.5 border-b border-app px-4 py-1.5 text-xs text-muted">
+      <div className="pkms-no-print flex items-center gap-1.5 border-b border-app bg-app-translucent px-4 py-1.5 text-xs text-muted shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1 truncate">
           <span>{notebook.title}</span>
           {chain.map((node) => (

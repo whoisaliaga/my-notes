@@ -386,7 +386,7 @@ export function LibraryPanel() {
                 type="button"
                 title="New page in chapter"
                 aria-label={`New page in ${item.title}`}
-                className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+                className="row-action rounded p-1"
                 onClick={(e) => {
                   e.stopPropagation();
                   void createItem({ notebookId: item.notebookId, parentId: item.id, kind: "page", title: "Untitled page" });
@@ -399,7 +399,7 @@ export function LibraryPanel() {
               type="button"
               title="Actions"
               aria-label={`Actions for ${item.title}`}
-              className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+              className="row-action rounded p-1"
               onClick={(e) => {
                 e.stopPropagation();
                 setMenuKey(menuKey === key ? null : key);
@@ -679,7 +679,7 @@ export function LibraryPanel() {
                         type="button"
                         title="New chapter"
                         aria-label={`New chapter in ${nb.title}`}
-                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+                        className="row-action rounded p-1"
                         onClick={(e) => {
                           e.stopPropagation();
                           void createItem({ notebookId: nb.id, kind: "chapter", title: "Untitled chapter" });
@@ -691,7 +691,7 @@ export function LibraryPanel() {
                         type="button"
                         title="New page"
                         aria-label={`New page in ${nb.title}`}
-                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+                        className="row-action rounded p-1"
                         onClick={(e) => {
                           e.stopPropagation();
                           void createItem({ notebookId: nb.id, kind: "page", title: "Untitled page" });
@@ -703,7 +703,7 @@ export function LibraryPanel() {
                         type="button"
                         title="Notebook actions"
                         aria-label={`Actions for ${nb.title}`}
-                        className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+                        className="row-action rounded p-1"
                         onClick={(e) => {
                           e.stopPropagation();
                           setMenuKey(menuKey === key ? null : key);

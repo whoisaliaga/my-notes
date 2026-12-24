@@ -68,6 +68,8 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
         "aria-label": "Page editor",
         role: "textbox",
         "aria-multiline": "true",
+        spellcheck: "true",
+        autocorrect: "on",
       },
       handleKeyDown: (_view, event) => {
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
@@ -107,7 +109,7 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
       style={{ "--editor-block-spacing": blockSpacing } as CSSProperties}
     >
       {editor ? (
-        <div className="pkms-no-print shrink-0 border-b border-app bg-panel">
+        <div className="pkms-no-print shrink-0 border-b border-app bg-app-translucent shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
           <Toolbar editor={editor} onBlockSpacingChange={setBlockSpacing} />
         </div>
       ) : null}
@@ -116,6 +118,7 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
         <div className="mx-auto w-full max-w-3xl px-6 pb-24 pt-6">
           <input
             aria-label="Page title"
+            spellCheck
             className="w-full bg-transparent text-3xl font-bold outline-none placeholder:text-muted"
             placeholder="Untitled page"
             value={title}
