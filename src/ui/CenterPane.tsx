@@ -74,7 +74,7 @@ export function CenterPane() {
 
   if (!notebook) {
     return (
-      <main className="flex h-full flex-1 items-center justify-center bg-app p-8" aria-label="Editor">
+      <main id="pkms-main" className="flex h-full flex-1 items-center justify-center bg-app p-8" aria-label="Editor">
         <div className="max-w-sm rounded-xl border border-dashed border-app p-6 text-center">
           <h1 className="text-base font-semibold">No notebook selected</h1>
           <p className="mt-1 text-sm text-muted">
@@ -96,7 +96,7 @@ export function CenterPane() {
   const chain = item ? ancestorChain(items, item.id) : [];
 
   return (
-    <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app" aria-label="Editor">
+    <main id="pkms-main" className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app" aria-label="Editor">
       <div className="pkms-no-print flex items-center gap-2 border-b border-app px-4 py-1.5 text-xs text-muted">
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1 truncate">
           <span>{notebook.title}</span>

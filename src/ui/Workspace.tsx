@@ -125,6 +125,12 @@ export function Workspace() {
 
   return (
     <div className="flex h-full flex-col bg-app text-app">
+      <a
+        href="#pkms-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[70] focus:rounded focus:bg-accent focus:px-2 focus:py-1 focus:text-xs focus:text-on-accent"
+      >
+        Skip to editor
+      </a>
       <TopBar />
       <div className="relative flex min-h-0 flex-1">
         {compact && compactPanel && !settings.focusMode ? (
