@@ -18,10 +18,12 @@ Design deliverables first (see [`docs/`](docs)) and implementation by phases (se
 | Autosave state machine + page switching flush | done | `src/state/workspace.test.ts` |
 | Backup export/import (archive round-trip, validation, merge mode) | done (logic + tests; UI wiring pending) | `src/data/backup.test.ts` |
 | Markdown projection + lossy report (domain) | done (unit tests) | `src/domain/domain.test.ts` |
-| UI shell (3 panels, library tree, dialogs, search, inspector, themes) | implemented, verified by build + browser smoke | see below |
-| Block editor (Tiptap: marks, headings, lists, task list, tables, callouts, definitions, footnotes, code highlight, KaTeX, Mermaid, drag handle, block reorder) | implemented | see below |
-| Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | manual/browser check |
-| GitHub sync, PDF/DOCX/HTML export, Tauri shell, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
+| UI shell (3 panels, library tree, dialogs, search, inspector, themes, compact overlay layout, templates, focus mode) | implemented | `pnpm build` + browser smoke on localhost (create notebook/chapter/page, DnD move, rename, search, TOC, themes, focus mode) |
+| Block editor (Tiptap: marks, headings, lists, task list, tables, callouts, definitions, footnotes, code highlight + language picker, KaTeX, Mermaid, drag handle, block reorder) | implemented | `src/editor/editor.test.ts` (schema + round-trip) + browser smoke (code/hljs, KaTeX, Mermaid SVG, autosave, persistence after reload) |
+| Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | `src/data/*.test.ts` (validation/storage) + browser smoke (clipboard image paste → reload persisted, PDF attachment card) |
+| GitHub sync engine (transports, three-way decision, conflict records + resolution, public-repo guard, outbox replay, lossy report) | done (logic + tests; no UI yet) | `src/sync/syncEngine.test.ts` + `githubTransport.test.ts` (23 tests) |
+| OAuth UI, repo link/create UI, conflict UI, history/restore UI, auto-sync, remote asset download, foreign repo import | **not implemented** | Phase 3 |
+| PDF/DOCX/HTML export, Markdown import, wiki links/backlinks, Tauri shell, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
 
 Nothing in "not implemented" is simulated: the UI shows "Phase 3" placeholders instead of fake
 sync buttons.
@@ -73,6 +75,7 @@ src/
                        sync decision table, repository layout
   data/                Dexie schema, repositories, search index, assets, backup
   state/               Zustand workspace store (autosave controller, dialogs, toasts)
+  sync/                GitHub transport (fetch), in-memory transport, sync engine
   editor/              Tiptap extensions, custom node views, toolbar, editor pane
   ui/                  Workspace shell, library tree, dialogs, search, inspector, toasts
 docs/                  PRD, architecture, data model, API contracts, wireframes,
