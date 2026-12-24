@@ -5,9 +5,9 @@
 :root {
   color-scheme: light;
   --bg: #ffffff;
-  --panel: #f7f7f8;
-  --panel-2: #f1f1f3;
-  --border: #e4e4e7;
+  --panel: #f3f4f6;
+  --panel-2: #e9ebef;
+  --border: #e2e5e9;
   --text: #18181b;
   --text-muted: #525a66;
   --accent: #2563eb;
@@ -102,10 +102,11 @@ body {
 .icon-btn {
   border-radius: 6px;
   padding: 6px;
-  color: var(--text-muted);
+  color: var(--text);
+  opacity: 0.72;
 }
-.icon-btn:hover { background: var(--hover); color: var(--text); }
-.icon-btn[aria-pressed="true"] { background: var(--active); color: var(--accent); }
+.icon-btn:hover { background: var(--hover); opacity: 1; }
+.icon-btn[aria-pressed="true"] { background: var(--active); color: var(--accent); opacity: 1; }
 .shadow-pop { box-shadow: var(--shadow); }
 
 /* ---------- Editor (ProseMirror / Tiptap) ---------- */

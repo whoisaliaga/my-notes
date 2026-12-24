@@ -20,6 +20,7 @@ export function TopBar() {
   const updateSettings = useWorkspace((s) => s.updateSettings);
   const setDialog = useWorkspace((s) => s.setDialog);
   const { showLeft, showRight, toggleLeft, toggleRight } = usePanels();
+  const hasNotebooks = useWorkspace((s) => s.notebooks.some((n) => n.trashedAt === null));
 
   const cycleTheme = (): void => {
     const order = ["light", "dark", "system"] as const;
@@ -34,9 +35,11 @@ export function TopBar() {
       <span className="mr-2 shrink-0 whitespace-nowrap text-sm font-semibold tracking-tight">my-notes</span>
       <button
         type="button"
-        className="flex min-w-0 max-w-xs flex-1 items-center gap-2 rounded-md border border-app bg-panel-2 px-2 py-1 text-xs text-muted hover:bg-hover"
-        aria-label="Global search"
-        title="Global search (Ctrl+K)"
+        className={`flex min-w-0 max-w-xs flex-1 items-center gap-2 rounded-md border border-app bg-panel-2 px-2 py-1 text-xs text-muted hover:bg-hover ${
+          hasNotebooks ? "" : "opacity-75 hover:opacity-100"
+        }`}
+        aria-label="Global search or commands"
+        title="Search notes or run a command (Ctrl+K)"
         onClick={() => setSearchOpen(true)}
       >
         <Search size={13} aria-hidden />

@@ -466,13 +466,25 @@ export function LibraryPanel() {
     <div className="flex h-full min-h-0 flex-col text-app">
       <div className="flex items-center gap-2 border-b border-app px-2 py-2">
         <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">Library</h2>
-        <button
-          type="button"
-          className="flex items-center gap-1 rounded px-1.5 py-1 text-xs hover:bg-hover"
-          onClick={() => setDialog({ kind: "notebook" })}
-        >
-          <Plus size={13} /> New notebook
-        </button>
+        {notebooks.length > 0 ? (
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded px-1.5 py-1 text-xs hover:bg-hover"
+            onClick={() => setDialog({ kind: "notebook" })}
+          >
+            <Plus size={13} aria-hidden /> New notebook
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="New notebook"
+            title="New notebook"
+            className="rounded p-1 text-muted hover:bg-hover hover:text-app"
+            onClick={() => setDialog({ kind: "notebook" })}
+          >
+            <Plus size={15} aria-hidden />
+          </button>
+        )}
       </div>
 
       {hasFilterableContent ? (
@@ -549,6 +561,10 @@ export function LibraryPanel() {
               ))}
             </ul>
           </section>
+        ) : null}
+
+        {notebooks.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-muted opacity-70">Your notebooks will appear here</p>
         ) : null}
 
         <section aria-label="Notebooks">

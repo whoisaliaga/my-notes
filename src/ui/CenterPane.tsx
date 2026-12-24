@@ -1,6 +1,6 @@
 "use client";
 
-import { FilePlus2, Loader2 } from "lucide-react";
+import { FilePlus2, Loader2, NotebookPen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ancestorChain } from "@/domain/tree";
 import { EditorPane } from "@/editor/EditorPane";
@@ -77,6 +77,12 @@ export function CenterPane() {
     return (
       <main id="pkms-main" className="flex h-full flex-1 items-center justify-center bg-app p-8" aria-label="Editor">
         <div className="max-w-sm text-center">
+          <NotebookPen
+            size={44}
+            strokeWidth={1.25}
+            className="mx-auto mb-4 text-[color:var(--accent)]"
+            aria-hidden
+          />
           <h1 className="text-lg font-semibold">No notebook selected</h1>
           <p className="mt-1.5 text-sm text-muted">Create a notebook to start writing notes.</p>
           <button
@@ -89,7 +95,7 @@ export function CenterPane() {
           <div className="mt-4">
             <button
               type="button"
-              className="text-xs text-muted underline underline-offset-2 hover:text-app"
+              className="text-xs font-medium text-[color:var(--accent)] underline-offset-2 hover:underline"
               onClick={() => {
                 void createSampleNotebook().catch((err) =>
                   notify("error", err instanceof Error ? err.message : "Could not create the sample notebook"),
