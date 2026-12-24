@@ -19,7 +19,7 @@
 
 | # | Decision | Options | Recommended default | Needed by |
 | --- | --- | --- | --- | --- |
-| P1 | Desktop distribution target | Tauri bundling for Linux/macOS/Windows vs PWA only | Tauri (Phase 3) | Phase 3 |
+| P1 | Desktop distribution target | Tauri bundling for Linux/macOS/Windows vs PWA only | **Decided: Tauri 2 on Linux** (Ubuntu 26.10); prerequisites in docs/desktop.md | done |
 | P2 | Web deployment model for GitHub OAuth | A) FastAPI gateway with token vault (recommended, secure) B) pure client device-flow with token in memory/keychain | A | Phase 3 |
 | P3 | PDF export engine | A) browser print (offline, no deps) B) server Playwright rendering | A for MVP, revisit | Phase 2 |
 | P4 | AI provider & key storage (Phase 4) | OpenAI/Anthropic/local Ollama; key in OS keychain vs gateway | User-owned key, opt-in per notebook | Phase 4 |

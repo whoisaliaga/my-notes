@@ -48,7 +48,7 @@ needed (token custody in Phase 3, semantic search in Phase 4).
 - **GitHub repo (Phase 3):** `notebook.json` (metadata + tree), `chapters/<NN-slug>/<page>.json` (canonical), `<page>.md` (generated projection), `assets/*` — layout in `docs/data-model.md` §2. `src/domain/layout.ts` already builds it and `src/domain/markdown.ts` reports lossy constructs.
 - **Sync model:** per-page three-way hash decision table (`src/domain/sync.ts`, `decidePageSync`) where any divergent double-change is a conflict requiring an explicit user choice; offline outbox replay collapses repeated doc updates (`planOutboxReplay`).
 
-## Getting started
+## Getting started (web)
 
 Requirements: Node ≥ 20 (tested with Node 26), pnpm ≥ 9.
 
@@ -59,6 +59,18 @@ pnpm test       # unit + integration tests (Vitest)
 pnpm typecheck  # tsc --noEmit
 pnpm build      # production build
 ```
+
+## Desktop app (Linux, Tauri 2)
+
+The same frontend is packaged as a native desktop window with Tauri 2 (`src-tauri/`):
+
+```bash
+# one-time system prerequisites (Ubuntu): see docs/desktop.md
+pnpm desktop:dev      # dev window against localhost:3000
+pnpm desktop:build    # static export + release binary + .deb / AppImage bundles
+```
+
+Details, install commands, data location and limitations: [`docs/desktop.md`](docs/desktop.md).
 
 No environment variables are required for the MVP (no network calls at all). GitHub OAuth (Phase 3)
 uses the Device Flow with a public client id and no client secret; see `docs/architecture.md`
