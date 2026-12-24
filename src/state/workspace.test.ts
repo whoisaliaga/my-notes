@@ -152,3 +152,34 @@ describe("workspace store", () => {
     expect(useWorkspace.getState().items.find((i) => i.id === page.id)?.trashedAt).toBeNull();
   });
 });
+
+describe("onboarding: sample notebook", () => {
+  it("creates a real notebook with chapters, a subchapter and pages with content, then selects it", async () => {
+    await useWorkspace.getState().init();
+    await useWorkspace.getState().createSampleNotebook();
+
+    const state = useWorkspace.getState();
+    expect(state.notebooks).toHaveLength(1);
+    expect(state.notebooks[0]?.title).toMatch(/Sample/);
+    expect(state.selectedNotebookId).toBe(state.notebooks[0]?.id);
+
+    const chapters = state.items.filter((i) => i.kind === "chapter");
+    const pages = state.items.filter((i) => i.kind === "page");
+    expect(chapters.length).toBeGreaterThanOrEqual(3);
+    expect(pages.length).toBeGreaterThanOrEqual(4);
+    // at least one chapter is nested inside another chapter (subchapter)
+    const chapterIds = new Set(chapters.map((c) => c.id));
+    expect(chapters.some((c) => c.parentId !== null && chapterIds.has(c.parentId))).toBe(true);
+
+    // a page is selected and has non-empty rich content persisted
+    expect(state.selectedItemId).not.toBeNull();
+    expect(state.doc).not.toBeNull();
+    const selectedPage = state.items.find((i) => i.id === state.selectedItemId);
+    expect(selectedPage?.kind).toBe("page");
+    const record = await repo.getDoc(state.selectedItemId as string);
+    expect(record?.plainText.length).toBeGreaterThan(20);
+    // search index picks the sample content up
+    const hits = await repo.search("filesystem");
+    expect(hits.length).toBeGreaterThan(0);
+  });
+});

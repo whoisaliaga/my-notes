@@ -78,7 +78,7 @@ function ConfirmDialog({
           type="button"
           disabled={busy}
           className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
-            destructive ? "bg-[color:var(--danger)] text-white" : "bg-accent text-on-accent"
+            destructive ? "bg-[color:var(--danger)] text-white hover:opacity-90" : "btn-primary"
           }`}
           onClick={async () => {
             setBusy(true);
@@ -226,7 +226,7 @@ function MoveDialog({ itemId }: { itemId: string }) {
           <button
             type="button"
             disabled={busy}
-            className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
+            className="btn-primary rounded-md px-3 py-1.5 text-sm font-medium"
             onClick={() => void submit()}
           >
             {busy ? "Moving…" : "Move"}
@@ -287,7 +287,7 @@ function TemplatesDialog() {
               <button
                 type="button"
                 disabled={!name.trim() || busy}
-                className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+                className="btn-primary rounded-md px-3 py-1.5 text-sm font-medium"
                 onClick={() => void save()}
               >
                 Save

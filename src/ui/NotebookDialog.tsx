@@ -415,7 +415,7 @@ export function NotebookDialog({ notebookId }: { notebookId?: string }) {
             <button
               type="submit"
               disabled={saving}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
+              className="btn-primary rounded-md px-3 py-1.5 text-sm font-medium"
             >
               {saving ? "Saving…" : notebookId ? "Save changes" : "Create notebook"}
             </button>

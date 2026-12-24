@@ -1,17 +1,25 @@
 "use client";
 
-import { DatabaseBackup, Focus, LayoutPanelLeft, PanelRight, LayoutTemplate, Monitor, Moon, Search, Sun } from "lucide-react";
+import {
+  DatabaseBackup,
+  Focus,
+  LayoutTemplate,
+  Monitor,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Search,
+  Sun,
+} from "lucide-react";
 import { useWorkspace } from "@/state/workspace";
-import { useCompact } from "./useCompact";
+import { usePanels } from "./usePanels";
 
 export function TopBar() {
   const setSearchOpen = useWorkspace((s) => s.setSearchOpen);
   const settings = useWorkspace((s) => s.settings);
   const updateSettings = useWorkspace((s) => s.updateSettings);
   const setDialog = useWorkspace((s) => s.setDialog);
-  const compact = useCompact();
-  const compactPanel = useWorkspace((s) => s.compactPanel);
-  const setCompactPanel = useWorkspace((s) => s.setCompactPanel);
+  const { showLeft, showRight, toggleLeft, toggleRight } = usePanels();
 
   const cycleTheme = (): void => {
     const order = ["light", "dark", "system"] as const;
@@ -20,87 +28,86 @@ export function TopBar() {
   };
 
   const ThemeIcon = settings.theme === "dark" ? Moon : settings.theme === "light" ? Sun : Monitor;
-  const btn = "rounded p-1.5 text-muted hover:bg-hover hover:text-app";
 
   return (
     <header className="pkms-no-print flex h-10 shrink-0 items-center gap-1 border-b border-app bg-panel px-2">
-      <span className="mr-2 text-sm font-semibold tracking-tight">my-notes</span>
+      <span className="mr-2 shrink-0 whitespace-nowrap text-sm font-semibold tracking-tight">my-notes</span>
       <button
         type="button"
-        className="flex w-64 items-center gap-2 rounded-md border border-app bg-panel-2 px-2 py-1 text-xs text-muted hover:bg-hover"
-        aria-label="Open global search (Ctrl+K)"
+        className="flex min-w-0 max-w-xs flex-1 items-center gap-2 rounded-md border border-app bg-panel-2 px-2 py-1 text-xs text-muted hover:bg-hover"
+        aria-label="Global search"
+        title="Global search (Ctrl+K)"
         onClick={() => setSearchOpen(true)}
       >
         <Search size={13} aria-hidden />
-        <span className="flex-1 text-left">Search…</span>
-        <kbd className="rounded border border-app px-1 text-[10px]">Ctrl K</kbd>
+        <span className="min-w-0 flex-1 truncate text-left">Search…</span>
+        <kbd className="hidden shrink-0 rounded border border-app px-1 text-[10px] md:inline">Ctrl K</kbd>
       </button>
-      <div className="flex-1" />
-      <button
-        type="button"
-        className={btn}
-        aria-label={compact ? "Show library panel" : settings.leftCollapsed ? "Show left panel" : "Hide left panel"}
-        title="Toggle left panel"
-        aria-pressed={compact ? compactPanel === "left" : !settings.leftCollapsed}
-        onClick={() =>
-          compact
-            ? setCompactPanel(compactPanel === "left" ? null : "left")
-            : void updateSettings({ leftCollapsed: !settings.leftCollapsed })
-        }
-      >
-        <LayoutPanelLeft size={15} />
-      </button>
-      <button
-        type="button"
-        className={btn}
-        aria-label={compact ? "Show inspector panel" : settings.rightCollapsed ? "Show right panel" : "Hide right panel"}
-        title="Toggle right panel"
-        aria-pressed={compact ? compactPanel === "right" : !settings.rightCollapsed}
-        onClick={() =>
-          compact
-            ? setCompactPanel(compactPanel === "right" ? null : "right")
-            : void updateSettings({ rightCollapsed: !settings.rightCollapsed })
-        }
-      >
-        <PanelRight size={15} />
-      </button>
-      <button
-        type="button"
-        className={`${btn} ${settings.focusMode ? "bg-active text-app" : ""}`}
-        aria-label="Toggle focus mode (Ctrl+backslash)"
-        aria-pressed={settings.focusMode}
-        title="Focus mode"
-        onClick={() => void updateSettings({ focusMode: !settings.focusMode })}
-      >
-        <Focus size={15} />
-      </button>
-      <button
-        type="button"
-        className={btn}
-        aria-label="Templates"
-        title="Templates"
-        onClick={() => setDialog({ kind: "templates" })}
-      >
-        <LayoutTemplate size={15} />
-      </button>
-      <button
-        type="button"
-        className={btn}
-        aria-label="Backup and restore"
-        title="Backup & restore"
-        onClick={() => setDialog({ kind: "backup" })}
-      >
-        <DatabaseBackup size={15} />
-      </button>
-      <button
-        type="button"
-        className={btn}
-        aria-label={`Theme: ${settings.theme} (click to change)`}
-        title={`Theme: ${settings.theme}`}
-        onClick={cycleTheme}
-      >
-        <ThemeIcon size={15} />
-      </button>
+
+      <div className="min-w-2 flex-1" />
+
+      <div role="group" aria-label="Layout" className="mr-2 flex items-center gap-0.5 border-r border-app pr-2">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Library panel"
+          title={showLeft ? "Hide library panel" : "Show library panel"}
+          aria-pressed={showLeft}
+          onClick={toggleLeft}
+        >
+          <PanelLeft size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Inspector panel"
+          title={showRight ? "Hide inspector panel" : "Show inspector panel"}
+          aria-pressed={showRight}
+          onClick={toggleRight}
+        >
+          <PanelRight size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Focus mode"
+          title="Focus mode (Ctrl+\)"
+          aria-pressed={settings.focusMode}
+          onClick={() => void updateSettings({ focusMode: !settings.focusMode })}
+        >
+          <Focus size={16} aria-hidden />
+        </button>
+      </div>
+
+      <div role="group" aria-label="Tools" className="flex items-center gap-0.5">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Templates"
+          title="Templates"
+          onClick={() => setDialog({ kind: "templates" })}
+        >
+          <LayoutTemplate size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Backup & restore"
+          title="Backup & restore"
+          onClick={() => setDialog({ kind: "backup" })}
+        >
+          <DatabaseBackup size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={`Theme: ${settings.theme}`}
+          title={`Theme: ${settings.theme} — click to change (light / dark / system)`}
+          onClick={cycleTheme}
+        >
+          <ThemeIcon size={16} aria-hidden />
+        </button>
+      </div>
     </header>
   );
 }

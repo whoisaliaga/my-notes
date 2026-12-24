@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { getRepository } from "@/data/clientRepos";
 import { isPkmsError } from "@/domain/errors";
 import { newId } from "@/domain/id";
+import { buildSampleNotebook, type SampleNode } from "@/domain/sample";
 import type {
   CreateItemInput,
   DocNode,
@@ -60,6 +61,8 @@ interface WorkspaceState {
   dialog: DialogState;
   templates: Template[];
   compactPanel: "left" | "right" | null;
+  /** Session-only override: user opened the right panel while no item is selected. */
+  rightPanelForcedOpen: boolean;
 
   init: () => Promise<void>;
   selectNotebook: (id: string | null) => Promise<void>;
@@ -73,6 +76,8 @@ interface WorkspaceState {
   setDialog: (dialog: DialogState) => void;
   setSearchOpen: (open: boolean) => void;
   setCompactPanel: (panel: "left" | "right" | null) => void;
+  setRightPanelForcedOpen: (open: boolean) => void;
+  createSampleNotebook: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
 
   createNotebook: (input: NotebookInput) => Promise<Notebook>;
@@ -127,6 +132,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   dialog: null,
   templates: [],
   compactPanel: null,
+  rightPanelForcedOpen: false,
 
   async init() {
     const repo = getRepository();
@@ -213,6 +219,48 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   setCompactPanel(panel) {
     set({ compactPanel: panel });
+  },
+
+  setRightPanelForcedOpen(open) {
+    set({ rightPanelForcedOpen: open });
+  },
+
+  /** Onboarding: create a real notebook that showcases chapters, subchapters and pages. */
+  async createSampleNotebook() {
+    const repo = getRepository();
+    const sample = buildSampleNotebook();
+    const notebook = await repo.createNotebook({
+      title: sample.title,
+      description: sample.description,
+      category: sample.category,
+      color: sample.color,
+      tags: sample.tags,
+    });
+    const createNodes = async (parentId: string | null, nodes: SampleNode[]): Promise<void> => {
+      for (const node of nodes) {
+        if (node.kind === "chapter") {
+          const chapter = await repo.createItem({
+            notebookId: notebook.id,
+            parentId,
+            kind: "chapter",
+            title: node.title,
+          });
+          await createNodes(chapter.id, node.children);
+        } else {
+          const page = await repo.createItem({
+            notebookId: notebook.id,
+            parentId,
+            kind: "page",
+            title: node.title,
+          });
+          await repo.saveDoc(page.id, node.doc);
+        }
+      }
+    };
+    await createNodes(null, sample.chapters);
+    await get().refreshNotebooks();
+    await get().selectNotebook(notebook.id);
+    get().notify("success", "Sample notebook created — explore chapters, subchapters and pages");
   },
 
   async updateSettings(patch) {

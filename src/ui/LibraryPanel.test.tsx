@@ -44,9 +44,13 @@ afterEach(async () => {
 });
 
 describe("LibraryPanel", () => {
-  it("shows an empty state when there are no notebooks", async () => {
+  it("shows a minimal empty library: header CTA only, no card, no orphan labels or filter", async () => {
     render(<LibraryPanel />);
-    expect(screen.getByText("Create your first notebook")).toBeInTheDocument();
+    // The single focal CTA lives in the center pane; the library just offers its header action.
+    expect(screen.getByRole("button", { name: /New notebook/i })).toBeInTheDocument();
+    expect(screen.queryByText("Create your first notebook")).not.toBeInTheDocument();
+    expect(screen.queryByText("Notebooks")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter items in library")).not.toBeInTheDocument();
   });
 
   it("renders notebook → chapter → page and creates a page inside a chapter", async () => {
@@ -60,6 +64,9 @@ describe("LibraryPanel", () => {
     expect(await screen.findByText("Linux")).toBeInTheDocument();
     expect(screen.getByText("Ch1")).toBeInTheDocument();
     expect(screen.getByText("P1")).toBeInTheDocument();
+    // a notebook with items enables the filter and the section label
+    expect(screen.getByLabelText("Filter items in library")).toBeInTheDocument();
+    expect(screen.getByText("Notebooks")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("New page in Ch1"));
     await waitFor(() => {

@@ -74,6 +74,8 @@ export function LibraryPanel() {
   const archivedItems = items.filter((i) => i.trashedAt === null && i.archivedAt !== null);
   const trashedItems = items.filter((i) => i.trashedAt !== null);
 
+  const hasFilterableContent = Boolean(selectedNotebookId) && liveItems.length > 0;
+
   const visibleIds = useMemo(() => {
     if (!selectedNotebookId) return [] as string[];
     const out: string[] = [];
@@ -469,38 +471,26 @@ export function LibraryPanel() {
           className="flex items-center gap-1 rounded px-1.5 py-1 text-xs hover:bg-hover"
           onClick={() => setDialog({ kind: "notebook" })}
         >
-          <Plus size={13} /> Notebook
+          <Plus size={13} /> New notebook
         </button>
       </div>
 
-      <div className="p-2">
-        <div className="flex items-center gap-1.5 rounded-md border border-app bg-panel-2 px-2 py-1">
-          <Search size={13} className="text-muted" aria-hidden />
-          <input
-            aria-label="Filter items in library"
-            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted"
-            placeholder="Filter items…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+      {hasFilterableContent ? (
+        <div className="p-2">
+          <div className="flex items-center gap-1.5 rounded-md border border-app bg-panel-2 px-2 py-1">
+            <Search size={13} className="text-muted" aria-hidden />
+            <input
+              aria-label="Filter items in library"
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted"
+              placeholder="Filter items…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-1 pb-3">
-        {activeNotebooks.length === 0 && trashedNotebooks.length === 0 ? (
-          <div className="mx-2 mt-6 rounded-lg border border-dashed border-app p-4 text-center">
-            <p className="text-sm font-medium">Create your first notebook</p>
-            <p className="mt-1 text-xs text-muted">Organize notes into chapters, subchapters and pages.</p>
-            <button
-              type="button"
-              className="mt-3 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
-              onClick={() => setDialog({ kind: "notebook" })}
-            >
-              + New notebook
-            </button>
-          </div>
-        ) : null}
-
         {filter.trim() ? (
           <section aria-label="Filter results" className="mb-2">
             <h3 className="px-2 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Results</h3>
@@ -562,7 +552,9 @@ export function LibraryPanel() {
         ) : null}
 
         <section aria-label="Notebooks">
-          <h3 className="px-2 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Notebooks</h3>
+          {activeNotebooks.length > 0 ? (
+            <h3 className="px-2 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Notebooks</h3>
+          ) : null}
           <ul className="list-none p-0">
             {activeNotebooks.map((nb) => {
               const isSelected = selectedNotebookId === nb.id;

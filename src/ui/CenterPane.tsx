@@ -47,6 +47,7 @@ export function CenterPane() {
   const createItem = useWorkspace((s) => s.createItem);
   const setDialog = useWorkspace((s) => s.setDialog);
   const notify = useWorkspace((s) => s.notify);
+  const createSampleNotebook = useWorkspace((s) => s.createSampleNotebook);
 
   const notebook = notebooks.find((n) => n.id === selectedNotebookId);
   const item = items.find((i) => i.id === selectedItemId);
@@ -75,18 +76,29 @@ export function CenterPane() {
   if (!notebook) {
     return (
       <main id="pkms-main" className="flex h-full flex-1 items-center justify-center bg-app p-8" aria-label="Editor">
-        <div className="max-w-sm rounded-xl border border-dashed border-app p-6 text-center">
-          <h1 className="text-base font-semibold">No notebook selected</h1>
-          <p className="mt-1 text-sm text-muted">
-            Create a notebook to start writing notes. Everything is stored locally on this device and works offline.
-          </p>
+        <div className="max-w-sm text-center">
+          <h1 className="text-lg font-semibold">No notebook selected</h1>
+          <p className="mt-1.5 text-sm text-muted">Create a notebook to start writing notes.</p>
           <button
             type="button"
-            className="mt-4 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent"
+            className="btn-primary mt-5 rounded-md px-4 py-2 text-sm font-medium"
             onClick={() => setDialog({ kind: "notebook" })}
           >
             + New notebook
           </button>
+          <div className="mt-4">
+            <button
+              type="button"
+              className="text-xs text-muted underline underline-offset-2 hover:text-app"
+              onClick={() => {
+                void createSampleNotebook().catch((err) =>
+                  notify("error", err instanceof Error ? err.message : "Could not create the sample notebook"),
+                );
+              }}
+            >
+              Create a sample notebook
+            </button>
+          </div>
         </div>
       </main>
     );
@@ -116,7 +128,7 @@ export function CenterPane() {
             </p>
             <button
               type="button"
-              className="mt-4 rounded-md border border-app px-3 py-1.5 text-sm hover:bg-hover"
+              className="btn-primary mt-4 rounded-md px-3 py-1.5 text-sm font-medium"
               onClick={() => void createItem({ notebookId: notebook.id, kind: "page", title: "Untitled page" })}
             >
               + New page
@@ -146,7 +158,7 @@ export function CenterPane() {
             </p>
             <button
               type="button"
-              className="mt-4 flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent"
+              className="btn-primary mt-4 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium"
               onClick={() => void createItem({ notebookId: notebook.id, parentId: item.id, kind: "page", title: "Untitled page" })}
             >
               <FilePlus2 size={14} /> New page in this chapter

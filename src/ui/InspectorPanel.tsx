@@ -225,33 +225,28 @@ export function InspectorPanel() {
       </div>
 
       <section aria-label="GitHub sync status" className="border-t border-app p-3 text-xs">
-        <h3 className="flex items-center gap-1.5 font-semibold">
-          <GitBranch size={13} /> GitHub sync
-        </h3>
         {notebook?.sync ? (
-          <div className="mt-1 space-y-1 text-muted">
-            <div className="truncate">
-              {notebook.sync.owner}/{notebook.sync.repo} · {notebook.sync.branch}
-            </div>
-            <div>
-              Last sync:{" "}
-              {notebook.sync.lastSyncedAt ? new Date(notebook.sync.lastSyncedAt).toLocaleString() : "never"}
-            </div>
-          </div>
-        ) : (
           <>
-            <p className="mt-1 text-muted">
-              Not linked — this notebook is stored only on this device. All changes work offline.
-            </p>
-            <button
-              type="button"
-              className="mt-2 w-full cursor-not-allowed rounded border border-app px-2 py-1 text-muted opacity-60"
-              disabled
-              title="GitHub sync arrives in Phase 3"
-            >
-              Link repository (Phase 3)
-            </button>
+            <h3 className="flex items-center gap-1.5 font-semibold">
+              <GitBranch size={13} /> GitHub sync
+            </h3>
+            <div className="mt-1 space-y-1 text-muted">
+              <div className="truncate">
+                {notebook.sync.owner}/{notebook.sync.repo} · {notebook.sync.branch}
+              </div>
+              <div>
+                Last sync:{" "}
+                {notebook.sync.lastSyncedAt ? new Date(notebook.sync.lastSyncedAt).toLocaleString() : "never"}
+              </div>
+            </div>
           </>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-app bg-panel-2 px-2 py-0.5 text-[11px] text-muted"
+            title="Not linked to GitHub. Everything is stored on this device and works offline."
+          >
+            <GitBranch size={12} aria-hidden /> Offline · Local only
+          </span>
         )}
       </section>
     </div>

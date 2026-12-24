@@ -10,7 +10,7 @@ import { NotebookDialog } from "./NotebookDialog";
 import { SearchDialog } from "./SearchDialog";
 import { Toasts } from "./Toasts";
 import { TopBar } from "./TopBar";
-import { useCompact } from "./useCompact";
+import { usePanels } from "./usePanels";
 
 const MIN_PANEL = 200;
 const MAX_PANEL = 520;
@@ -71,9 +71,9 @@ export function Workspace() {
   const dialog = useWorkspace((s) => s.dialog);
   const setSearchOpen = useWorkspace((s) => s.setSearchOpen);
 
-  const compact = useCompact();
   const compactPanel = useWorkspace((s) => s.compactPanel);
   const setCompactPanel = useWorkspace((s) => s.setCompactPanel);
+  const { compact, showLeft, showRight } = usePanels();
   const [leftWidth, setLeftWidth] = useState(settings.leftPanelWidth);
   const [rightWidth, setRightWidth] = useState(settings.rightPanelWidth);
 
@@ -106,11 +106,15 @@ export function Workspace() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+        e.preventDefault();
+        const current = useWorkspace.getState().settings.focusMode;
+        void updateSettings({ focusMode: !current });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setSearchOpen]);
+  }, [setSearchOpen, updateSettings]);
 
   if (!ready) {
     return (
@@ -120,14 +124,11 @@ export function Workspace() {
     );
   }
 
-  const showLeft = !settings.focusMode && (compact ? compactPanel === "left" : !settings.leftCollapsed);
-  const showRight = !settings.focusMode && (compact ? compactPanel === "right" : !settings.rightCollapsed);
-
   return (
     <div className="flex h-full flex-col bg-app text-app">
       <a
         href="#pkms-main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[70] focus:rounded focus:bg-accent focus:px-2 focus:py-1 focus:text-xs focus:text-on-accent"
+        className="btn-primary sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[70] focus:rounded focus:px-2 focus:py-1 focus:text-xs"
       >
         Skip to editor
       </a>

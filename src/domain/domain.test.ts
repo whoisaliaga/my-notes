@@ -354,3 +354,30 @@ describe("repository layout", () => {
     expect(meta.items.map((i: { path: string }) => i.path)).toContain("chapters/03-comandos");
   });
 });
+
+describe("sample notebook (onboarding)", () => {
+  it("contains a chapter → subchapter → page hierarchy where every document passes validation", async () => {
+    const { buildSampleNotebook } = await import("./sample");
+    const sample = buildSampleNotebook();
+    type Node = ReturnType<typeof buildSampleNotebook>["chapters"][number];
+    let chapters = 0;
+    let pages = 0;
+    let nestedChapter = false;
+    const walk = (nodes: Node[], depth: number): void => {
+      for (const node of nodes) {
+        if (node.kind === "chapter") {
+          chapters += 1;
+          if (depth >= 1) nestedChapter = true;
+          walk(node.children, depth + 1);
+        } else {
+          pages += 1;
+          expect(() => validateDoc(node.doc)).not.toThrow();
+        }
+      }
+    };
+    walk(sample.chapters, 0);
+    expect(chapters).toBeGreaterThanOrEqual(3);
+    expect(nestedChapter).toBe(true); // there is at least one subchapter
+    expect(pages).toBeGreaterThanOrEqual(4);
+  });
+});
