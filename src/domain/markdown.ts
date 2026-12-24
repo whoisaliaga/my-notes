@@ -74,7 +74,8 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
       }
       case "hardBreak":
         return "  \n";
-      case "mathInline": {
+      case "mathInline":
+      case "inlineMath": {
         const latex = String(node.attrs?.latex ?? "");
         return `$${latex}$`;
       }
@@ -86,7 +87,8 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
         void label;
         return `[^${id}]`;
       }
-      case "image": {
+      case "image":
+      case "pkmsImage": {
         const assetId = String(node.attrs?.assetId ?? "");
         const alt = String(node.attrs?.alt ?? "");
         const caption = String(node.attrs?.caption ?? "");
@@ -208,7 +210,8 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
         if (!keepFootnotes.has(id)) return "";
         return `[^${id}]`;
       }
-      case "mathBlock": {
+      case "mathBlock":
+      case "blockMath": {
         const latex = String(node.attrs?.latex ?? "");
         return `$$\n${latex}\n$$`;
       }
@@ -216,11 +219,9 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
         const code = String(node.attrs?.code ?? "");
         return `\`\`\`mermaid\n${code}\n\`\`\``;
       }
-      case "image": {
-        const out: string[] = [];
-        const rendered = renderInline(node);
-        out.push(rendered);
-        return out.join("\n\n");
+      case "image":
+      case "pkmsImage": {
+        return renderInline(node);
       }
       case "fileAttachment": {
         const assetId = String(node.attrs?.assetId ?? "");

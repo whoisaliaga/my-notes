@@ -1,0 +1,94 @@
+# my-notes — local-first PKMS
+
+A personal knowledge management system for engineering study, research and teaching: a
+hierarchical notebook library (notebook → chapter → subchapter → page), a block-based rich-text
+editor, images and PDF attachments, global search — all stored locally on your device, working
+offline, with the data model designed for GitHub sync, backups and export.
+
+Design deliverables first (see [`docs/`](docs)) and implementation by phases (see
+[`docs/backlog.md`](docs/backlog.md) and [`odd/tasks/pkms.md`](odd/tasks/pkms.md)).
+
+## Status (honest, verified)
+
+| Area | State | Verified by |
+| --- | --- | --- |
+| PRD, requirements, acceptance criteria | done | docs/PRD.md |
+| Architecture + ADRs, data model, API contracts, wireframes, security & sync strategy, backlog | done | docs/*.md |
+| Local data layer (Dexie schema v1, repositories, ordering, trash/restore, duplicate, search index, content-addressed assets) | done | `src/data/*.test.ts` (56 tests) |
+| Autosave state machine + page switching flush | done | `src/state/workspace.test.ts` |
+| Backup export/import (archive round-trip, validation, merge mode) | done (logic + tests; UI wiring pending) | `src/data/backup.test.ts` |
+| Markdown projection + lossy report (domain) | done (unit tests) | `src/domain/domain.test.ts` |
+| UI shell (3 panels, library tree, dialogs, search, inspector, themes) | implemented, verified by build + browser smoke | see below |
+| Block editor (Tiptap: marks, headings, lists, task list, tables, callouts, definitions, footnotes, code highlight, KaTeX, Mermaid, drag handle, block reorder) | implemented | see below |
+| Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | manual/browser check |
+| GitHub sync, PDF/DOCX/HTML export, Tauri shell, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
+
+Nothing in "not implemented" is simulated: the UI shows "Phase 3" placeholders instead of fake
+sync buttons.
+
+## Stack (and justified deviations from the brief)
+
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS v4.
+- **Editor:** Tiptap v3 / ProseMirror with custom nodes (callout, definition, footnote, image, PDF attachment, Mermaid, indentation) + `@tiptap/extension-mathematics` (KaTeX) + `highlight.js` via lowlight.
+- **Local persistence:** IndexedDB via Dexie 4 (source of record on device).
+- **State:** Zustand.
+- **Validation:** Zod.
+- **Tests:** Vitest + Testing Library + fake-indexeddb.
+
+**Not used in the MVP, on purpose** (see `docs/architecture.md` ADR-3..ADR-6): FastAPI, PostgreSQL,
+MinIO/S3, pgvector, Docker services, Kubernetes. A single-user offline-first app does not benefit
+from a server; the GitHub sync gateway (FastAPI) and Postgres/pgvector arrive only where they are
+needed (token custody in Phase 3, semantic search in Phase 4).
+
+## Source of truth
+
+- **Device (IndexedDB):** notebooks, items (chapters/pages), page documents as ProseMirror JSON, assets (content-addressed by SHA-256), search index, outbox, settings, templates.
+- **GitHub repo (Phase 3):** `notebook.json` (metadata + tree), `chapters/<NN-slug>/<page>.json` (canonical), `<page>.md` (generated projection), `assets/*` — layout in `docs/data-model.md` §2. `src/domain/layout.ts` already builds it and `src/domain/markdown.ts` reports lossy constructs.
+- **Sync model:** per-page three-way hash decision table (`src/domain/sync.ts`, `decidePageSync`) where any divergent double-change is a conflict requiring an explicit user choice; offline outbox replay collapses repeated doc updates (`planOutboxReplay`).
+
+## Getting started
+
+Requirements: Node ≥ 20 (tested with Node 26), pnpm ≥ 9.
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm test       # unit + integration tests (Vitest)
+pnpm typecheck  # tsc --noEmit
+pnpm build      # production build
+```
+
+No environment variables are required for the MVP (no network calls at all). GitHub OAuth (Phase 3)
+uses the Device Flow with a public client id and no client secret; see `docs/architecture.md`
+ADR-5 and `docs/api-contracts.md` §3 for the gateway contract. Never put tokens in the repository,
+IndexedDB, backups or exports.
+
+## Project structure
+
+```
+src/
+  app/                 Next.js App Router shell (layout, page, global CSS tokens)
+  domain/              Pure TypeScript: types, ordering, tree logic, text, toc, hash,
+                       validation (Zod + magic-byte asset checks), markdown projection,
+                       sync decision table, repository layout
+  data/                Dexie schema, repositories, search index, assets, backup
+  state/               Zustand workspace store (autosave controller, dialogs, toasts)
+  editor/              Tiptap extensions, custom node views, toolbar, editor pane
+  ui/                  Workspace shell, library tree, dialogs, search, inspector, toasts
+docs/                  PRD, architecture, data model, API contracts, wireframes,
+                       security & sync strategy, backlog, assumptions
+odd/tasks/pkms.md      Feature specification (S1–S11) and task log
+```
+
+## Security notes
+
+- Rich content is validated against a node/mark allow-list (`validateDoc`); links restricted to `http`, `https`, `mailto`, `#`, `/`.
+- Uploads are validated by magic bytes (PNG/JPEG/WebP/GIF/PDF), size limits (images ≤ 10 MB, PDF ≤ 25 MB), SVG/executables rejected; nothing is stored on rejection.
+- No raw HTML node in the editor; Mermaid renders with `securityLevel: "strict"`; KaTeX with `trust: false`.
+- CSP + security headers configured in `next.config.ts`.
+- Backups contain all content in plain JSON/base64 — handle the file as sensitive.
+
+## Licences / data ownership
+
+Your data stays in your browser profile's IndexedDB; export/backup produces open JSON archives.
+No account, no telemetry, no third-party scripts.

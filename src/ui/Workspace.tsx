@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/state/workspace";
+import { CenterPane } from "./CenterPane";
+import { DialogHost } from "./Dialogs";
+import { InspectorPanel } from "./InspectorPanel";
+import { LibraryPanel } from "./LibraryPanel";
+import { NotebookDialog } from "./NotebookDialog";
+import { SearchDialog } from "./SearchDialog";
+import { Toasts } from "./Toasts";
+import { TopBar } from "./TopBar";
+
+const MIN_PANEL = 200;
+const MAX_PANEL = 520;
+
+function Resizer({
+  side,
+  width,
+  onResize,
+  onCommit,
+}: {
+  side: "left" | "right";
+  width: number;
+  onResize: (next: number) => void;
+  onCommit: (next: number) => void;
+}) {
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${side} panel`}
+      tabIndex={0}
+      className="pkms-no-print w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[color:var(--accent)]"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, w: width };
+      }}
+      onPointerMove={(e) => {
+        const start = drag.current;
+        if (!start) return;
+        const delta = side === "left" ? e.clientX - start.x : start.x - e.clientX;
+        onResize(Math.max(MIN_PANEL, Math.min(MAX_PANEL, start.w + delta)));
+      }}
+      onPointerUp={(e) => {
+        const start = drag.current;
+        if (!start) return;
+        drag.current = null;
+        e.currentTarget.releasePointerCapture(e.pointerId);
+        const delta = side === "left" ? e.clientX - start.x : start.x - e.clientX;
+        onCommit(Math.max(MIN_PANEL, Math.min(MAX_PANEL, start.w + delta)));
+      }}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? 16 : e.key === "ArrowRight" ? -16 : 0;
+        if (step === 0) return;
+        e.preventDefault();
+        const next = Math.max(MIN_PANEL, Math.min(MAX_PANEL, width + (side === "left" ? -step : step)));
+        onCommit(next);
+      }}
+    />
+  );
+}
+
+export function Workspace() {
+  const ready = useWorkspace((s) => s.ready);
+  const settings = useWorkspace((s) => s.settings);
+  const init = useWorkspace((s) => s.init);
+  const updateSettings = useWorkspace((s) => s.updateSettings);
+  const dialog = useWorkspace((s) => s.dialog);
+  const setSearchOpen = useWorkspace((s) => s.setSearchOpen);
+
+  const [leftWidth, setLeftWidth] = useState(settings.leftPanelWidth);
+  const [rightWidth, setRightWidth] = useState(settings.rightPanelWidth);
+
+  useEffect(() => {
+    setLeftWidth(settings.leftPanelWidth);
+    setRightWidth(settings.rightPanelWidth);
+  }, [settings.leftPanelWidth, settings.rightPanelWidth]);
+
+  useEffect(() => {
+    void init();
+  }, [init]);
+
+  useEffect(() => {
+    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = (): void => {
+      const resolved = settings.theme === "system" ? (mql.matches ? "dark" : "light") : settings.theme;
+      document.documentElement.setAttribute("data-theme", resolved);
+    };
+    apply();
+    mql.addEventListener("change", apply);
+    return () => mql.removeEventListener("change", apply);
+  }, [settings.theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-focus-mode", String(settings.focusMode));
+  }, [settings.focusMode]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setSearchOpen]);
+
+  if (!ready) {
+    return (
+      <div className="flex h-full items-center justify-center bg-app text-sm text-muted" role="status">
+        Opening your library…
+      </div>
+    );
+  }
+
+  const showLeft = !settings.leftCollapsed && !settings.focusMode;
+  const showRight = !settings.rightCollapsed && !settings.focusMode;
+
+  return (
+    <div className="flex h-full flex-col bg-app text-app">
+      <TopBar />
+      <div className="flex min-h-0 flex-1">
+        {showLeft ? (
+          <>
+            <aside
+              className="pkms-side-panel flex shrink-0 flex-col overflow-hidden border-r border-app bg-panel"
+              style={{ width: leftWidth }}
+              aria-label="Library"
+            >
+              <LibraryPanel />
+            </aside>
+            <Resizer
+              side="left"
+              width={leftWidth}
+              onResize={setLeftWidth}
+              onCommit={(next) => void updateSettings({ leftPanelWidth: next })}
+            />
+          </>
+        ) : null}
+
+        <CenterPane />
+
+        {showRight ? (
+          <>
+            <Resizer
+              side="right"
+              width={rightWidth}
+              onResize={setRightWidth}
+              onCommit={(next) => void updateSettings({ rightPanelWidth: next })}
+            />
+            <aside
+              className="pkms-side-panel flex shrink-0 flex-col overflow-hidden border-l border-app bg-panel"
+              style={{ width: rightWidth }}
+              aria-label="Inspector"
+            >
+              <InspectorPanel />
+            </aside>
+          </>
+        ) : null}
+      </div>
+
+      <DialogHost />
+      {dialog?.kind === "notebook" ? <NotebookDialog notebookId={dialog.notebookId} /> : null}
+      <SearchDialog />
+      <Toasts />
+    </div>
+  );
+}

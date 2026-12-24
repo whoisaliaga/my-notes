@@ -75,14 +75,16 @@ export function plainTextFromDoc(doc: DocNode): string {
       "definition",
       "footnoteDef",
       "mathBlock",
+      "blockMath",
       "mermaid",
       "horizontalRule",
       "image",
+      "pkmsImage",
       "fileAttachment",
     ].includes(node.type ?? "");
     if (isBlock && chunks.length > 0) chunks.push("\n");
     if (node.type === "hardBreak") chunks.push("\n");
-    if (node.type === "image") {
+    if (node.type === "image" || node.type === "pkmsImage") {
       const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
       if (alt) chunks.push(alt);
     }

@@ -4,6 +4,8 @@ import { PkmsError } from "@/domain/errors";
 import { contentHashOf } from "@/domain/hash";
 import { newId } from "@/domain/id";
 import { compactOrders, needsCompaction, orderForIndex, sortByOrder } from "@/domain/order";
+import { assetRepoPath, buildNotebookFiles } from "@/domain/layout";
+import { renderMarkdown } from "@/domain/markdown";
 import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { canMove, descendantIds, subtreeIds } from "@/domain/tree";
 import type {
@@ -657,6 +659,54 @@ export class PkmsRepository {
       await replaceSearchRows(this.db, itemId, item.notebookId, item.title, item.tags, plainText);
       await this.appendOutbox("doc.update", item.notebookId, itemId, { contentHash, revision: record.revision });
       return record;
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Export helpers                                                      */
+  /* ------------------------------------------------------------------ */
+
+  /** Markdown projection of one page with local asset paths resolved, plus its lossy report. */
+  async renderPageMarkdown(itemId: string): Promise<{ markdown: string; lossy: string[] }> {
+    const item = await this.getItem(itemId);
+    if (item.kind !== "page") throw new PkmsError("VALIDATION", "Only pages can be exported as Markdown");
+    const record = await this.getDoc(itemId);
+    const doc = record?.doc ?? EMPTY_DOC;
+    const assetPaths = new Map<string, string>();
+    const resolveAsset = (assetId: string): string | undefined => {
+      const cached = assetPaths.get(assetId);
+      if (cached) return cached;
+      return undefined;
+    };
+    // Collect referenced asset ids first, then resolve names from IndexedDB.
+    const ids: string[] = [];
+    const walk = (node: DocNode): void => {
+      const aid = node.attrs?.assetId;
+      if (typeof aid === "string" && !ids.includes(aid)) ids.push(aid);
+      for (const child of node.content ?? []) walk(child);
+    };
+    walk(doc);
+    for (const aid of ids) {
+      const asset = await this.db.assets.get(aid);
+      if (asset) assetPaths.set(aid, assetRepoPath(asset));
+    }
+    const rendered = renderMarkdown(doc, { resolveAsset });
+    return { markdown: rendered.markdown, lossy: rendered.lossy };
+  }
+
+  /** Repository-layout files (notebook.json, README.md, chapter JSON + Markdown, asset paths) for export. */
+  async buildNotebookBundle(notebookId: string) {
+    const notebook = await this.getNotebook(notebookId);
+    const items = await this.db.items.where("notebookId").equals(notebookId).toArray();
+    const docs = await this.db.docs.toArray();
+    const docMap = new Map(docs.map((d) => [d.itemId, d]));
+    const assets = await this.db.assets.where("notebookId").equals(notebookId).toArray();
+    const assetMap = new Map(assets.map((a) => [a.id, a]));
+    return buildNotebookFiles({
+      notebook,
+      items,
+      docs: (id) => docMap.get(id),
+      assets: (id) => assetMap.get(id),
     });
   }
 

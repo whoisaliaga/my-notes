@@ -407,3 +407,36 @@ describe("settings & templates", () => {
     expect(await repo.listTemplates()).toEqual([]);
   });
 });
+
+describe("export helpers", () => {
+  it("renders page Markdown with relative asset paths and a lossy report", async () => {
+    const nb = await repo.createNotebook({ title: "Linux" });
+    const ch = await repo.createItem({ notebookId: nb.id, kind: "chapter", title: "Filesystem" });
+    const page = await repo.createItem({ notebookId: nb.id, parentId: ch.id, kind: "page", title: "Apuntes" });
+    const asset = await assets.putAsset({ notebookId: nb.id, file: pngBlob(), name: "filesystem.png" });
+    await repo.saveDoc(page.id, {
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Inodos" }] },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "colored", marks: [{ type: "textStyle", attrs: { color: "#ff0000" } }] }],
+        },
+        { type: "pkmsImage", attrs: { assetId: asset.id, alt: "diagrama", caption: "Figura" } },
+      ],
+    });
+    const { markdown, lossy } = await repo.renderPageMarkdown(page.id);
+    expect(markdown).toContain("# Inodos");
+    expect(markdown).toContain(`assets/filesystem-${asset.hash.slice(0, 8)}.png`);
+    expect(lossy.join(" ")).toMatch(/color #ff0000/);
+
+    const bundle = await repo.buildNotebookBundle(nb.id);
+    const paths = bundle.files.map((f) => f.path);
+    expect(paths).toContain("notebook.json");
+    expect(paths).toContain("README.md");
+    expect(paths.some((p) => p.startsWith("chapters/01-filesystem/apuntes"))).toBe(true);
+    expect(bundle.assets[0]?.path).toBe(`assets/filesystem-${asset.hash.slice(0, 8)}.png`);
+
+    await expect(repo.renderPageMarkdown(ch.id)).rejects.toMatchObject({ code: "VALIDATION" });
+  });
+});

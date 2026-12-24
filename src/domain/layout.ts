@@ -66,7 +66,7 @@ export interface BuildNotebookFilesInput {
   assets: (assetId: string) => AssetLike | undefined;
 }
 
-function assetRepoPath(asset: AssetLike): string {
+export function assetRepoPath(asset: AssetLike): string {
   const slash = asset.name.lastIndexOf(".");
   const base = slash > 0 ? asset.name.slice(0, slash) : asset.name;
   const ext = slash > 0 ? asset.name.slice(slash + 1).toLowerCase() : "bin";

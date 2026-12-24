@@ -78,9 +78,12 @@ export const ALLOWED_DOC_NODES = new Set([
   "footnoteRef",
   "footnoteDef",
   "image",
+  "pkmsImage",
   "fileAttachment",
   "mathInline",
   "mathBlock",
+  "inlineMath",
+  "blockMath",
   "mermaid",
 ]);
 
