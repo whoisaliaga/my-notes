@@ -361,7 +361,7 @@ export function LibraryPanel() {
             <span className="min-w-0 flex-1 truncate">{item.title}</span>
           )}
           {item.favorite ? <Star size={12} className="shrink-0 text-[color:var(--warning)]" aria-label="Favorite" /> : null}
-          <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-within:flex">
+          <span className="flex shrink-0 items-center gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
             {isChapter ? (
               <button
                 type="button"
@@ -649,7 +649,7 @@ export function LibraryPanel() {
                     ) : (
                       <span className="min-w-0 flex-1 truncate font-medium">{nb.title}</span>
                     )}
-                    <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-within:flex">
+                    <span className="flex shrink-0 items-center gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                       <button
                         type="button"
                         title="New chapter"

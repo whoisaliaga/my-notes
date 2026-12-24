@@ -45,6 +45,22 @@ const BLOCK_SPACINGS: { label: string; value: string }[] = [
   { label: "Relaxed", value: "1rem" },
   { label: "Spacious", value: "1.5rem" },
 ];
+const CODE_LANGUAGES: { value: string; label: string }[] = [
+  { value: "", label: "Plain text" },
+  { value: "bash", label: "Bash" },
+  { value: "python", label: "Python" },
+  { value: "go", label: "Go" },
+  { value: "yaml", label: "YAML" },
+  { value: "json", label: "JSON" },
+  { value: "typescript", label: "TypeScript" },
+  { value: "javascript", label: "JavaScript" },
+  { value: "sql", label: "SQL" },
+  { value: "c", label: "C" },
+  { value: "rust", label: "Rust" },
+  { value: "markdown", label: "Markdown" },
+  { value: "html", label: "HTML" },
+  { value: "css", label: "CSS" },
+];
 const ALIGNMENTS = ["left", "center", "right", "justify"] as const;
 type Alignment = (typeof ALIGNMENTS)[number];
 
@@ -85,6 +101,8 @@ interface ToolbarSnapshot {
   color: string;
   inList: boolean;
   taskItem: boolean;
+  inCodeBlock: boolean;
+  codeLanguage: string;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -123,6 +141,8 @@ function snapshotOf(editor: Editor): ToolbarSnapshot {
     color: typeof textStyle.color === "string" ? textStyle.color : "",
     inList: editor.isActive("bulletList") || editor.isActive("orderedList") || editor.isActive("taskList"),
     taskItem: editor.isActive("taskItem"),
+    inCodeBlock: editor.isActive("codeBlock"),
+    codeLanguage: String(editor.getAttributes("codeBlock").language ?? ""),
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
   };
@@ -302,6 +322,23 @@ export function Toolbar({
             </option>
           ))}
         </select>
+        {snap.inCodeBlock ? (
+          <select
+            aria-label="Code language"
+            title="Code language"
+            className={selectClass}
+            value={snap.codeLanguage}
+            onChange={(event) =>
+              run((c) => c.updateAttributes("codeBlock", { language: event.target.value || null }).run())
+            }
+          >
+            {CODE_LANGUAGES.map((lang) => (
+              <option key={lang.value} value={lang.value}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <ToolButton label="Table (3×3)" icon={<Icon as={TableIcon} />} onClick={() => run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())} />
         <ToolButton label="Horizontal rule" icon={<Icon as={Minus} />} onClick={() => run((c) => c.setHorizontalRule().run())} />
       </Group>

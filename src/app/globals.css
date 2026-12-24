@@ -313,3 +313,18 @@ body {
   .pkms-image-figure { break-inside: avoid; }
   table { break-inside: auto; }
 }
+
+/* Compact layout: side panels become overlay drawers */
+@media (max-width: 1023px) {
+  .pkms-side-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    max-width: 88%;
+    box-shadow: var(--shadow);
+  }
+  .pkms-side-panel[data-side="left"] { left: 0; }
+  .pkms-side-panel[data-side="right"] { right: 0; }
+  .pkms-resizer { display: none; }
+}

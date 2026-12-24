@@ -2,12 +2,16 @@
 
 import { DatabaseBackup, Focus, LayoutPanelLeft, PanelRight, LayoutTemplate, Monitor, Moon, Search, Sun } from "lucide-react";
 import { useWorkspace } from "@/state/workspace";
+import { useCompact } from "./useCompact";
 
 export function TopBar() {
   const setSearchOpen = useWorkspace((s) => s.setSearchOpen);
   const settings = useWorkspace((s) => s.settings);
   const updateSettings = useWorkspace((s) => s.updateSettings);
   const setDialog = useWorkspace((s) => s.setDialog);
+  const compact = useCompact();
+  const compactPanel = useWorkspace((s) => s.compactPanel);
+  const setCompactPanel = useWorkspace((s) => s.setCompactPanel);
 
   const cycleTheme = (): void => {
     const order = ["light", "dark", "system"] as const;
@@ -35,18 +39,28 @@ export function TopBar() {
       <button
         type="button"
         className={btn}
-        aria-label={settings.leftCollapsed ? "Show left panel" : "Hide left panel"}
+        aria-label={compact ? "Show library panel" : settings.leftCollapsed ? "Show left panel" : "Hide left panel"}
         title="Toggle left panel"
-        onClick={() => void updateSettings({ leftCollapsed: !settings.leftCollapsed })}
+        aria-pressed={compact ? compactPanel === "left" : !settings.leftCollapsed}
+        onClick={() =>
+          compact
+            ? setCompactPanel(compactPanel === "left" ? null : "left")
+            : void updateSettings({ leftCollapsed: !settings.leftCollapsed })
+        }
       >
         <LayoutPanelLeft size={15} />
       </button>
       <button
         type="button"
         className={btn}
-        aria-label={settings.rightCollapsed ? "Show right panel" : "Hide right panel"}
+        aria-label={compact ? "Show inspector panel" : settings.rightCollapsed ? "Show right panel" : "Hide right panel"}
         title="Toggle right panel"
-        onClick={() => void updateSettings({ rightCollapsed: !settings.rightCollapsed })}
+        aria-pressed={compact ? compactPanel === "right" : !settings.rightCollapsed}
+        onClick={() =>
+          compact
+            ? setCompactPanel(compactPanel === "right" ? null : "right")
+            : void updateSettings({ rightCollapsed: !settings.rightCollapsed })
+        }
       >
         <PanelRight size={15} />
       </button>

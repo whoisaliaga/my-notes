@@ -10,6 +10,7 @@ import { NotebookDialog } from "./NotebookDialog";
 import { SearchDialog } from "./SearchDialog";
 import { Toasts } from "./Toasts";
 import { TopBar } from "./TopBar";
+import { useCompact } from "./useCompact";
 
 const MIN_PANEL = 200;
 const MAX_PANEL = 520;
@@ -32,7 +33,7 @@ function Resizer({
       aria-orientation="vertical"
       aria-label={`Resize ${side} panel`}
       tabIndex={0}
-      className="pkms-no-print w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[color:var(--accent)]"
+      className="pkms-no-print pkms-resizer w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[color:var(--accent)]"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = { x: e.clientX, w: width };
@@ -70,6 +71,9 @@ export function Workspace() {
   const dialog = useWorkspace((s) => s.dialog);
   const setSearchOpen = useWorkspace((s) => s.setSearchOpen);
 
+  const compact = useCompact();
+  const compactPanel = useWorkspace((s) => s.compactPanel);
+  const setCompactPanel = useWorkspace((s) => s.setCompactPanel);
   const [leftWidth, setLeftWidth] = useState(settings.leftPanelWidth);
   const [rightWidth, setRightWidth] = useState(settings.rightPanelWidth);
 
@@ -116,17 +120,25 @@ export function Workspace() {
     );
   }
 
-  const showLeft = !settings.leftCollapsed && !settings.focusMode;
-  const showRight = !settings.rightCollapsed && !settings.focusMode;
+  const showLeft = !settings.focusMode && (compact ? compactPanel === "left" : !settings.leftCollapsed);
+  const showRight = !settings.focusMode && (compact ? compactPanel === "right" : !settings.rightCollapsed);
 
   return (
     <div className="flex h-full flex-col bg-app text-app">
       <TopBar />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        {compact && compactPanel && !settings.focusMode ? (
+          <div
+            className="absolute inset-0 z-20 bg-black/25"
+            aria-hidden
+            onClick={() => setCompactPanel(null)}
+          />
+        ) : null}
         {showLeft ? (
           <>
             <aside
               className="pkms-side-panel flex shrink-0 flex-col overflow-hidden border-r border-app bg-panel"
+              data-side="left"
               style={{ width: leftWidth }}
               aria-label="Library"
             >
@@ -153,6 +165,7 @@ export function Workspace() {
             />
             <aside
               className="pkms-side-panel flex shrink-0 flex-col overflow-hidden border-l border-app bg-panel"
+              data-side="right"
               style={{ width: rightWidth }}
               aria-label="Inspector"
             >

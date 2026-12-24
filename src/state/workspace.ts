@@ -59,6 +59,7 @@ interface WorkspaceState {
   searchOpen: boolean;
   dialog: DialogState;
   templates: Template[];
+  compactPanel: "left" | "right" | null;
 
   init: () => Promise<void>;
   selectNotebook: (id: string | null) => Promise<void>;
@@ -71,6 +72,7 @@ interface WorkspaceState {
   dismissToast: (id: string) => void;
   setDialog: (dialog: DialogState) => void;
   setSearchOpen: (open: boolean) => void;
+  setCompactPanel: (panel: "left" | "right" | null) => void;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
 
   createNotebook: (input: NotebookInput) => Promise<Notebook>;
@@ -124,6 +126,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   searchOpen: false,
   dialog: null,
   templates: [],
+  compactPanel: null,
 
   async init() {
     const repo = getRepository();
@@ -206,6 +209,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   setSearchOpen(open) {
     set({ searchOpen: open });
+  },
+
+  setCompactPanel(panel) {
+    set({ compactPanel: panel });
   },
 
   async updateSettings(patch) {
@@ -409,16 +416,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (!selectedNotebookId) return;
     const template = templates.find((t) => t.id === templateId);
     if (!template) return;
-    const page = await get().createItem({
+    const repo = getRepository();
+    // Write the template content before selecting the new page so the editor mounts with it.
+    const page = await repo.createItem({
       notebookId: selectedNotebookId,
       parentId,
       kind: "page",
       title: template.name,
     });
-    const repo = getRepository();
     await repo.saveDoc(page.id, template.doc);
-    const record = await repo.getDoc(page.id);
-    set({ doc: record?.doc ?? template.doc, saveStatus: "saved" });
+    await get().refreshItems();
+    await get().selectItem(page.id);
     get().notify("success", `Page created from "${template.name}"`);
   },
 }));
