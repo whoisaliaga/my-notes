@@ -48,6 +48,21 @@ function parseWith<S extends z.ZodTypeAny>(schema: S, value: unknown, label: str
   return parsed.data as z.infer<S>;
 }
 
+/**
+ * A repo link that changes (owner, repo, branch or path), is newly set, or is removed must be
+ * confirmed again before a public publish: the confirmation belongs to the notebook+repo pair.
+ */
+function relinkedSync(previous: NotebookSyncLink | null, next: NotebookSyncLink | null): NotebookSyncLink | null {
+  if (!next) return null;
+  const same =
+    previous !== null &&
+    previous.owner === next.owner &&
+    previous.repo === next.repo &&
+    previous.branch === next.branch &&
+    previous.path === next.path;
+  return same ? next : { ...next, publicPublishConfirmed: false };
+}
+
 export class PkmsRepository {
   constructor(private readonly db: PkmsDatabase = getDb()) {}
 
@@ -140,7 +155,9 @@ export class PkmsRepository {
         ...("tags" in clean && clean.tags !== undefined ? { tags: normalizeTags(clean.tags) } : {}),
         ...("favorite" in clean && clean.favorite !== undefined ? { favorite: clean.favorite } : {}),
         ...("order" in clean && clean.order !== undefined ? { order: clean.order } : {}),
-        ...("sync" in clean && clean.sync !== undefined ? { sync: clean.sync as NotebookSyncLink | null } : {}),
+        ...("sync" in clean && clean.sync !== undefined
+          ? { sync: relinkedSync(existing.sync, clean.sync as NotebookSyncLink | null) }
+          : {}),
         updatedAt: Date.now(),
       };
       await this.db.notebooks.put(updated);

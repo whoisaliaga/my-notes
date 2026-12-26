@@ -1,4 +1,4 @@
-import { PkmsError } from "@/domain/errors";
+import { PkmsError, isPkmsError } from "@/domain/errors";
 
 /*
  * GitHub transport boundary (docs/api-contracts.md §2). The sync engine only talks to this
@@ -80,6 +80,19 @@ export interface GitHubTransport {
   getFile(token: string, ref: RepoRef, path: string): Promise<{ sha: string; contentBase64: string }>;
   /** Creates or updates a file. `sha` is required when the file already exists; mismatch → CONFLICT. */
   putFile(
+    token: string,
+    ref: RepoRef,
+    path: string,
+    contentBase64: string,
+    message: string,
+    sha?: string,
+  ): Promise<PutFileResult>;
+  /**
+   * Same contract as putFile, for payloads above the Contents API limit (~1 MB): uses the Git Data API
+   * (blob → tree → commit → ref update). Optional so transports may omit it; the engine then uses putFile.
+   * `sha` (current blob sha) guards updates exactly like putFile; mismatch → CONFLICT.
+   */
+  putLargeFile?(
     token: string,
     ref: RepoRef,
     path: string,
@@ -351,6 +364,59 @@ export class FetchGitHubTransport implements GitHubTransport {
       { message, content: contentBase64, branch: ref.branch, ...(sha ? { sha } : {}) },
     );
     return { commitSha: data.commit.sha, sha: data.content.sha };
+  }
+
+  async putLargeFile(
+    token: string,
+    ref: RepoRef,
+    path: string,
+    contentBase64: string,
+    message: string,
+    sha?: string,
+  ): Promise<PutFileResult> {
+    assertSafe(path);
+    const current = await this.currentFileSha(token, ref, path);
+    if (sha !== undefined && current !== sha) throw new PkmsError("CONFLICT", "The remote file changed since it was read (sha mismatch).");
+    if (sha === undefined && current !== null) throw new PkmsError("CONFLICT", "File exists remotely; sha is required to update it");
+
+    const base = repoBase(ref.owner, ref.repo);
+    const branchRef = `${base}/git/ref/heads/${encodePath(ref.branch)}`;
+    const head = await this.api<{ object: { sha: string } }>(token, "GET", branchRef);
+    const headCommitSha = head.object.sha;
+    const blob = await this.api<{ sha: string }>(token, "POST", `${base}/git/blobs`, {
+      content: contentBase64,
+      encoding: "base64",
+    });
+    const headCommit = await this.api<{ tree: { sha: string } }>(token, "GET", `${base}/git/commits/${headCommitSha}`);
+    const tree = await this.api<{ sha: string }>(token, "POST", `${base}/git/trees`, {
+      base_tree: headCommit.tree.sha,
+      tree: [{ path, mode: "100644", type: "blob", sha: blob.sha }],
+    });
+    const commit = await this.api<{ sha: string }>(token, "POST", `${base}/git/commits`, {
+      message,
+      tree: tree.sha,
+      parents: [headCommitSha],
+    });
+    await this.api(token, "PATCH", `${base}/git/refs/heads/${encodePath(ref.branch)}`, {
+      sha: commit.sha,
+      force: false,
+    });
+    return { commitSha: commit.sha, sha: blob.sha };
+  }
+
+  /** Blob sha of the file at the branch head, or null when it does not exist. */
+  private async currentFileSha(token: string, ref: RepoRef, path: string): Promise<string | null> {
+    try {
+      const data = await this.api<{ sha?: unknown }>(
+        token,
+        "GET",
+        `${repoBase(ref.owner, ref.repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref.branch)}`,
+      );
+      return typeof data.sha === "string" ? data.sha : null;
+    } catch (error) {
+      if (isPkmsError(error) && error.code === "NOT_FOUND") return null;
+      throw error;
+    }
   }
 
   async deleteFile(token: string, ref: RepoRef, path: string, message: string, sha: string): Promise<DeleteFileResult> {

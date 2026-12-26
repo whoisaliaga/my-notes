@@ -3,7 +3,16 @@ import { sortByOrder } from "./order";
 import { chapterPrefix, slugify } from "./text";
 import type { Asset, DocNode, Item, Notebook, PageDocRecord } from "./types";
 
+/** Page and README files stay at schema 1; notebook.json moved to 2 (asset manifest). */
 export const REPO_SCHEMA_VERSION = 1;
+export const NOTEBOOK_SCHEMA_VERSION = 2;
+
+/** One asset referenced by a page, the logo or the cover; `path` is notebook-relative. */
+export interface RepoAssetEntry {
+  assetId: string;
+  path: string;
+  hash: string;
+}
 
 export interface RepoNotebookMeta {
   schemaVersion: number;
@@ -16,6 +25,8 @@ export interface RepoNotebookMeta {
   cover?: string;
   tags: string[];
   items: RepoItemMeta[];
+  /** Schema 2+: every asset the notebook references, sorted by path. Absent in schema 1. */
+  assets?: RepoAssetEntry[];
 }
 
 export interface RepoItemMeta {
@@ -81,6 +92,7 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
   const { notebook, items, docs, assets } = input;
   const files: { path: string; text: string }[] = [];
   const assetPaths = new Map<string, string>();
+  const assetHashes = new Map<string, string>();
   const lossy = new Set<string>();
   const pagePaths: Record<string, string> = {};
   const metaItems: RepoItemMeta[] = [];
@@ -98,6 +110,7 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
     if (!asset) return undefined;
     const path = assetRepoPath(asset);
     assetPaths.set(assetId, path);
+    assetHashes.set(assetId, asset.hash);
     return path;
   };
 
@@ -193,8 +206,12 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
   let coverPath: string | undefined;
   if (notebook.coverAssetId) coverPath = assetResolver(notebook.coverAssetId);
 
+  const assetManifest: RepoAssetEntry[] = [...assetPaths.entries()]
+    .map(([assetId, path]) => ({ assetId, path, hash: assetHashes.get(assetId) ?? "" }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
   const meta: RepoNotebookMeta = {
-    schemaVersion: REPO_SCHEMA_VERSION,
+    schemaVersion: NOTEBOOK_SCHEMA_VERSION,
     id: notebook.id,
     title: notebook.title,
     description: notebook.description,
@@ -204,6 +221,7 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
     ...(coverPath ? { cover: coverPath } : {}),
     tags: notebook.tags,
     items: metaItems,
+    assets: assetManifest,
   };
   files.push({ path: "notebook.json", text: `${JSON.stringify(meta, null, 2)}\n` });
   files.push({ path: "README.md", text: renderReadme(notebook, metaItems) });

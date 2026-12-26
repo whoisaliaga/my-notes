@@ -355,6 +355,36 @@ describe("repository layout", () => {
   });
 });
 
+describe("notebook asset manifest (repo schema v2)", () => {
+  it("lists every asset referenced by pages and the logo, sorted by path, with hashes", () => {
+    const notebook = {
+      id: "nb1", title: "N", description: "", category: null, color: "#2563eb", coverAssetId: null,
+      logo: { type: "image", assetId: "logo" }, tags: [], favorite: false, archivedAt: null, trashedAt: null,
+      createdAt: 0, updatedAt: 0, order: 0, sync: null,
+    } as Notebook;
+    const page: Item = {
+      id: "pg1", notebookId: "nb1", parentId: null, kind: "page", title: "Pg", icon: null, tags: [], favorite: false,
+      archivedAt: null, trashedAt: null, trashedFrom: null, createdAt: 0, updatedAt: 0, order: 1,
+    };
+    const doc: PageDocRecord = {
+      itemId: "pg1", doc: { type: "doc", content: [{ type: "image", attrs: { assetId: "zeta" } }] },
+      plainText: "", wordCount: 0, contentHash: "h", revision: 1, updatedAt: 0,
+    };
+    const assetsById: Record<string, { id: string; name: string; hash: string; mime: string }> = {
+      logo: { id: "logo", name: "logo.png", hash: "abcdef1234", mime: "image/png" },
+      zeta: { id: "zeta", name: "b.png", hash: "1234567890", mime: "image/png" },
+    };
+    const files = buildNotebookFiles({ notebook, items: [page], docs: (id) => (id === "pg1" ? doc : undefined), assets: (id) => assetsById[id] });
+    const meta = JSON.parse(files.files.find((f) => f.path === "notebook.json")?.text ?? "{}");
+
+    expect(meta.schemaVersion).toBe(2);
+    expect(meta.assets.map((a: { assetId: string }) => a.assetId)).toEqual(["zeta", "logo"]);
+    expect(meta.assets.map((a: { hash: string }) => a.hash)).toEqual(["1234567890", "abcdef1234"]);
+    expect(meta.assets.map((a: { path: string }) => a.path)).toEqual([...meta.assets.map((a: { path: string }) => a.path)].sort());
+    expect(meta.items[0].path).toBe("pages/pg");
+  });
+});
+
 describe("sample notebook (onboarding)", () => {
   it("contains a chapter → subchapter → page hierarchy where every document passes validation", async () => {
     const { buildSampleNotebook } = await import("./sample");

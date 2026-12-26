@@ -4,9 +4,16 @@ import type { PkmsDatabase } from "@/data/db";
 import { PkmsRepository } from "@/data/repository";
 import { replaceSearchRows } from "@/data/searchIndex";
 import { PkmsError, isPkmsError } from "@/domain/errors";
-import { contentHashOf } from "@/domain/hash";
+import { contentHashOf, sha256Hex } from "@/domain/hash";
 import { newId } from "@/domain/id";
-import { REPO_SCHEMA_VERSION, buildNotebookFiles, type NotebookFiles, type RepoItemMeta, type RepoNotebookMeta } from "@/domain/layout";
+import {
+  NOTEBOOK_SCHEMA_VERSION,
+  REPO_SCHEMA_VERSION,
+  buildNotebookFiles,
+  type NotebookFiles,
+  type RepoItemMeta,
+  type RepoNotebookMeta,
+} from "@/domain/layout";
 import { orderForIndex, sortByOrder } from "@/domain/order";
 import {
   conflictCopyTitle,
@@ -19,12 +26,12 @@ import {
 } from "@/domain/sync";
 import { MAX_TITLE_LENGTH, countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import type { Asset, ConflictRecord, DocNode, Item, Notebook, NotebookSyncLink, PageDocRecord } from "@/domain/types";
-import { validateDoc } from "@/domain/validation";
+import { validateAsset, validateDoc } from "@/domain/validation";
 import {
+  base64ToBytes,
   base64ToText,
   bytesToBase64,
   isSafeRepoPath,
-  textToBase64,
   type GitHubTransport,
   type RepoRef,
 } from "./githubTransport";
@@ -41,8 +48,10 @@ export interface SyncReport {
   pushed: string[];
   pulled: string[];
   deleted: string[];
-  /** ConflictRecord ids, or the literal "notebook.json" for a notebook-metadata conflict. */
+  /** ConflictRecord ids (page conflicts, or the single notebook-metadata conflict with itemId "notebook"). */
   conflicts: string[];
+  /** Remote-only assets downloaded and verified into db.assets during this sync. */
+  assetsPulled: number;
   lossy: string[];
   needsPublicConfirmation: boolean;
   commitSha: string | null;
@@ -55,6 +64,8 @@ export interface SyncNotebookInput {
   token: string;
   notebookId: string;
   now?: () => number;
+  /** Payloads larger than this (bytes) use transport.putLargeFile when it exists. Default 900 KiB. */
+  largeFileThresholdBytes?: number;
 }
 
 export interface ResolveConflictInput {
@@ -64,11 +75,13 @@ export interface ResolveConflictInput {
   conflictId: string;
   resolution: ConflictResolution;
   now?: () => number;
+  largeFileThresholdBytes?: number;
 }
 
 const NOTEBOOK_FILE = "notebook.json";
 const README_FILE = "README.md";
-const NOTEBOOK_CONFLICT = "notebook.json";
+const NOTEBOOK_ITEM_ID = "notebook";
+const DEFAULT_LARGE_FILE_THRESHOLD = 900 * 1024;
 const EMPTY_DOC: DocNode = { type: "doc", content: [] };
 
 /* ------------------------------------------------------------------ */
@@ -99,6 +112,7 @@ const notebookMetaSchema = z.object({
   cover: z.string().optional(),
   tags: z.array(z.string()),
   items: z.array(repoItemSchema),
+  assets: z.array(z.object({ assetId: z.string().min(1), path: z.string().min(1), hash: z.string().min(1) })).optional(),
 });
 
 const pageFileSchema = z.object({
@@ -133,6 +147,10 @@ function notebookHashOf(meta: RepoNotebookMeta): Promise<string> {
       // Page titles and tags live in the page JSON; only chapters carry them in notebook.json.
       ...(i.kind === "chapter" ? { title: i.title, tags: [...i.tags].sort() } : {}),
     }));
+  // The asset manifest only contributes when non-empty, so notebooks without assets keep their hash.
+  const assets = [...(meta.assets ?? [])]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((a) => ({ assetId: a.assetId, path: a.path, hash: a.hash }));
   return contentHashOf({
     title: meta.title,
     description: meta.description,
@@ -140,6 +158,7 @@ function notebookHashOf(meta: RepoNotebookMeta): Promise<string> {
     color: meta.color,
     tags: [...meta.tags].sort(),
     items,
+    ...(assets.length > 0 ? { assets } : {}),
   });
 }
 
@@ -226,10 +245,11 @@ function parseNotebookMeta(text: string): RepoNotebookMeta {
   if (!parsed.success) {
     throw new PkmsError("VALIDATION", `Remote notebook.json is invalid: ${parsed.error.issues[0]?.message ?? "bad shape"}`);
   }
-  if (parsed.data.schemaVersion !== REPO_SCHEMA_VERSION) {
+  if (parsed.data.schemaVersion !== 1 && parsed.data.schemaVersion !== NOTEBOOK_SCHEMA_VERSION) {
     throw new PkmsError("VALIDATION", `Unsupported notebook.json schemaVersion ${parsed.data.schemaVersion}`);
   }
-  return parsed.data;
+  // Schema 1 predates the asset manifest, so it reads as an empty manifest.
+  return { ...parsed.data, assets: parsed.data.assets ?? [] };
 }
 
 /** Returns null when the file is not page-shaped (so it is ignored), throws on unsupported versions. */
@@ -256,11 +276,7 @@ async function fetchRemote(
   knownPagePaths: Set<string>,
 ): Promise<RemoteState> {
   const { entries } = await transport.getTree(token, ref, dir);
-  const prefix = dir ? `${dir}/` : "";
-  const blobs = new Map<string, string>();
-  for (const entry of entries) {
-    if (entry.type === "blob" && entry.path.startsWith(prefix)) blobs.set(entry.path.slice(prefix.length), entry.sha);
-  }
+  const blobs = blobsOf(entries, dir);
 
   let notebookSha: string | null = null;
   let notebookMeta: RepoNotebookMeta | null = null;
@@ -309,6 +325,59 @@ async function fetchRemote(
     pagesByPath.set(page.relPath, page);
   }
   return { blobs, pages, pagesByPath, notebookSha, notebookMeta, notebookHash };
+}
+
+/* ------------------------------------------------------------------ */
+/** Notebook-relative blob map (path → sha) for every file under `dir`. */
+function blobsOf(entries: { path: string; sha: string; type: string }[], dir: string): Map<string, string> {
+  const prefix = dir ? `${dir}/` : "";
+  const blobs = new Map<string, string>();
+  for (const entry of entries) {
+    if (entry.type === "blob" && entry.path.startsWith(prefix)) blobs.set(entry.path.slice(prefix.length), entry.sha);
+  }
+  return blobs;
+}
+
+/**
+ * Downloads and verifies every manifest asset not stored locally yet (schema 2+). Runs in the read
+ * phase, so a corrupt remote asset throws VALIDATION before the first write.
+ */
+async function fetchMissingAssets(
+  db: PkmsDatabase,
+  transport: GitHubTransport,
+  token: string,
+  ref: RepoRef,
+  dir: string,
+  notebookId: string,
+  meta: RepoNotebookMeta | null,
+  now: number,
+): Promise<Asset[]> {
+  if (!meta || meta.schemaVersion < NOTEBOOK_SCHEMA_VERSION) return [];
+  const pulled: Asset[] = [];
+  for (const entry of meta.assets ?? []) {
+    if (!entry.path.startsWith("assets/") || !isSafeRepoPath(entry.path)) {
+      throw new PkmsError("VALIDATION", "Remote asset manifest contains an unsafe path");
+    }
+    if (await db.assets.get(entry.assetId)) continue;
+    const file = await transport.getFile(token, ref, repoPathOf(dir, entry.path));
+    const bytes = base64ToBytes(file.contentBase64);
+    const name = entry.path.slice(entry.path.lastIndexOf("/") + 1);
+    const validated = validateAsset({ name, declaredMime: "", bytes });
+    if ((await sha256Hex(bytes)) !== entry.hash) {
+      throw new PkmsError("VALIDATION", `Remote asset ${entry.path} does not match its manifest hash`);
+    }
+    pulled.push({
+      id: entry.assetId,
+      notebookId,
+      name,
+      mime: validated.mime,
+      size: bytes.byteLength,
+      hash: entry.hash,
+      data: bytes.slice().buffer as ArrayBuffer,
+      createdAt: now,
+    });
+  }
+  return pulled;
 }
 
 /* ------------------------------------------------------------------ */
@@ -373,6 +442,10 @@ function planPages(local: LocalState, remote: RemoteState, base: SyncBase): Page
 
 function planNotebook(local: LocalState, remote: RemoteState, base: SyncBase): NotebookAction {
   const baseHash = base.notebookHash === "" ? null : base.notebookHash;
+  // First sync of a notebook with no local structure: nothing local to protect, so the remote structure is pulled.
+  if (baseHash === null && local.build.meta.items.length === 0 && remote.notebookHash !== null && remote.notebookHash !== local.notebookHash) {
+    return "pull";
+  }
   const decision = decidePageSync({
     localHash: local.notebookHash,
     baseHash,
@@ -448,22 +521,31 @@ interface Writer {
   dir: string;
   message: string;
   lastCommitSha: string | null;
+  largeFileThresholdBytes: number;
 }
 
 function repoPathOf(dir: string, rel: string): string {
   return dir ? `${dir}/${rel}` : rel;
 }
 
-async function putText(w: Writer, rel: string, text: string, sha?: string): Promise<string> {
-  const result = await w.transport.putFile(w.token, w.ref, repoPathOf(w.dir, rel), textToBase64(text), w.message, sha);
+/** Single write entry point: payloads above the threshold use the Git Data API when the transport has it. */
+async function putContent(w: Writer, rel: string, bytes: Uint8Array, sha?: string): Promise<string> {
+  const path = repoPathOf(w.dir, rel);
+  const base64 = bytesToBase64(bytes);
+  const useLarge = bytes.byteLength > w.largeFileThresholdBytes && w.transport.putLargeFile !== undefined;
+  const result = useLarge
+    ? await w.transport.putLargeFile!(w.token, w.ref, path, base64, w.message, sha)
+    : await w.transport.putFile(w.token, w.ref, path, base64, w.message, sha);
   w.lastCommitSha = result.commitSha;
   return result.sha;
 }
 
+async function putText(w: Writer, rel: string, text: string, sha?: string): Promise<string> {
+  return putContent(w, rel, new TextEncoder().encode(text), sha);
+}
+
 async function putBytes(w: Writer, rel: string, bytes: Uint8Array, sha?: string): Promise<string> {
-  const result = await w.transport.putFile(w.token, w.ref, repoPathOf(w.dir, rel), bytesToBase64(bytes), w.message, sha);
-  w.lastCommitSha = result.commitSha;
-  return result.sha;
+  return putContent(w, rel, bytes, sha);
 }
 
 async function removeFile(w: Writer, rel: string, sha: string): Promise<void> {
@@ -747,6 +829,38 @@ async function upsertConflict(
 }
 
 /* ------------------------------------------------------------------ */
+/** Stores (or refreshes) the single notebook-metadata conflict for a notebook; same id on repeat syncs. */
+async function upsertNotebookConflict(
+  db: PkmsDatabase,
+  input: {
+    notebookId: string;
+    localHash: string;
+    baseHash: string | null;
+    remoteHash: string | null;
+    remoteMeta: RepoNotebookMeta | null;
+  },
+  now: number,
+): Promise<string> {
+  const existing = (await db.conflicts.where("itemId").equals(NOTEBOOK_ITEM_ID).toArray()).find(
+    (c) => c.notebookId === input.notebookId,
+  );
+  const record: ConflictRecord = {
+    id: existing?.id ?? newId(),
+    notebookId: input.notebookId,
+    itemId: NOTEBOOK_ITEM_ID,
+    localHash: input.localHash,
+    remoteHash: input.remoteHash ?? "",
+    baseHash: input.baseHash,
+    remoteDoc: null,
+    remoteItem: null,
+    remoteNotebook: input.remoteMeta,
+    createdAt: existing?.createdAt ?? now,
+  };
+  await db.conflicts.put(record);
+  return record.id;
+}
+
+/* ------------------------------------------------------------------ */
 /* Sync base & link state                                              */
 /* ------------------------------------------------------------------ */
 
@@ -813,6 +927,7 @@ export async function syncNotebook(input: SyncNotebookInput): Promise<SyncReport
   const local = await loadLocal(db, notebook);
   const remote = await fetchRemote(transport, token, ref, dir, knownPagePaths(base));
   const plan = planSync(local, remote, base);
+  const assetsToPull = await fetchMissingAssets(db, transport, token, ref, dir, notebook.id, remote.notebookMeta, now());
   const outbox = planOutboxReplay(await repo.listOutbox(notebook.id));
 
   const report: SyncReport = {
@@ -820,6 +935,7 @@ export async function syncNotebook(input: SyncNotebookInput): Promise<SyncReport
     pulled: [],
     deleted: [],
     conflicts: [],
+    assetsPulled: 0,
     lossy: local.build.lossy,
     needsPublicConfirmation: false,
     commitSha: null,
@@ -838,9 +954,10 @@ export async function syncNotebook(input: SyncNotebookInput): Promise<SyncReport
     dir,
     message: plan.message ?? "sync: update notebook.json",
     lastCommitSha: null,
+    largeFileThresholdBytes: input.largeFileThresholdBytes ?? DEFAULT_LARGE_FILE_THRESHOLD,
   };
   try {
-    await executePlan({ db, repo, notebook, writer, local, remote, base, plan, report, now });
+    await executePlan({ db, repo, notebook, writer, local, remote, base, plan, report, now, assetsToPull });
   } finally {
     await saveBase(db, notebook.id, base, now());
   }
@@ -863,6 +980,7 @@ interface ExecContext {
   plan: SyncPlan;
   report: SyncReport;
   now: () => number;
+  assetsToPull: Asset[];
 }
 
 async function executePlan(c: ExecContext): Promise<void> {
@@ -956,7 +1074,92 @@ async function executePlan(c: ExecContext): Promise<void> {
     );
     report.conflicts.push(id);
   }
-  if (plan.notebook === "conflict") report.conflicts.push(NOTEBOOK_CONFLICT);
+  if (plan.notebook === "conflict") {
+    const id = await upsertNotebookConflict(
+      db,
+      {
+        notebookId: notebook.id,
+        localHash: local.notebookHash,
+        baseHash: base.notebookHash || null,
+        remoteHash: remote.notebookHash,
+        remoteMeta: remote.notebookMeta,
+      },
+      now,
+    );
+    report.conflicts.push(id);
+  }
+
+  // Verified before the first write; stored last so a failure earlier never leaves orphan assets.
+  for (const asset of c.assetsToPull) {
+    await db.assets.put(asset);
+    report.assetsPulled += 1;
+  }
+}
+
+/**
+ * Notebook-metadata conflict. keep-local pushes the local notebook.json (and any missing manifest assets);
+ * use-remote applies the remote structure locally. Neither side is ever merged.
+ */
+async function resolveNotebookConflict(input: {
+  db: PkmsDatabase;
+  transport: GitHubTransport;
+  token: string;
+  conflict: ConflictRecord;
+  notebook: Notebook;
+  resolution: ConflictResolution;
+  now: () => number;
+  largeFileThresholdBytes?: number;
+}): Promise<{ resolved: boolean }> {
+  const { db, transport, token, conflict, notebook, resolution } = input;
+  if (resolution === "keep-both") {
+    throw new PkmsError("VALIDATION", "Notebook metadata conflicts support keep-local or use-remote");
+  }
+  const link = requireLink(notebook);
+  const dir = normalizeDir(link.path);
+  const ref = refOf(link);
+  const t = input.now();
+  const base = await loadBase(db, notebook.id);
+  const blobs = blobsOf((await transport.getTree(token, ref, dir)).entries, dir);
+  const writer: Writer = {
+    transport,
+    token,
+    ref,
+    dir,
+    message: "sync: update notebook.json",
+    lastCommitSha: null,
+    largeFileThresholdBytes: input.largeFileThresholdBytes ?? DEFAULT_LARGE_FILE_THRESHOLD,
+  };
+
+  try {
+    if (resolution === "keep-local") {
+      await assertCanPublish(transport, token, link);
+      const local = await loadLocal(db, notebook);
+      // Manifest assets go first so the pushed notebook.json never references a missing file.
+      for (const entry of local.build.assets) {
+        const asset = local.assets.get(entry.assetId);
+        if (asset && !blobs.has(entry.path)) await putBytes(writer, entry.path, new Uint8Array(asset.data));
+      }
+      const sha = await putText(writer, NOTEBOOK_FILE, textOf(local, NOTEBOOK_FILE), blobs.get(NOTEBOOK_FILE));
+      await putText(writer, README_FILE, textOf(local, README_FILE), blobs.get(README_FILE));
+      base.notebookHash = local.notebookHash;
+      base.remoteSha = sha;
+    } else {
+      if (!blobs.has(NOTEBOOK_FILE)) {
+        throw new PkmsError("VALIDATION", "The remote notebook.json was deleted; choose keep-local");
+      }
+      const file = await transport.getFile(token, ref, repoPathOf(dir, NOTEBOOK_FILE));
+      const meta = parseNotebookMeta(base64ToText(file.contentBase64));
+      const assets = await fetchMissingAssets(db, transport, token, ref, dir, notebook.id, meta, t);
+      await applyRemoteNotebook(db, notebook, meta, t);
+      for (const asset of assets) await db.assets.put(asset);
+      base.notebookHash = await notebookHashOf(meta);
+      base.remoteSha = file.sha;
+    }
+    await db.conflicts.delete(conflict.id);
+  } finally {
+    await saveBase(db, notebook.id, base, t);
+  }
+  return { resolved: true };
 }
 
 export async function resolveConflict(input: ResolveConflictInput): Promise<{ resolved: boolean }> {
@@ -967,6 +1170,18 @@ export async function resolveConflict(input: ResolveConflictInput): Promise<{ re
   const conflict = await db.conflicts.get(input.conflictId);
   if (!conflict) throw new PkmsError("NOT_FOUND", "Conflict not found");
   const notebook = await repo.getNotebook(conflict.notebookId);
+  if (conflict.itemId === NOTEBOOK_ITEM_ID) {
+    return resolveNotebookConflict({
+      db,
+      transport,
+      token,
+      conflict,
+      notebook,
+      resolution,
+      now,
+      largeFileThresholdBytes: input.largeFileThresholdBytes,
+    });
+  }
   const link = requireLink(notebook);
   const dir = normalizeDir(link.path);
   const ref = refOf(link);
@@ -989,6 +1204,7 @@ export async function resolveConflict(input: ResolveConflictInput): Promise<{ re
     dir,
     message: "sync: update 1 page",
     lastCommitSha: null,
+    largeFileThresholdBytes: input.largeFileThresholdBytes ?? DEFAULT_LARGE_FILE_THRESHOLD,
   };
 
   try {
@@ -1062,6 +1278,59 @@ export async function resolveConflict(input: ResolveConflictInput): Promise<{ re
     await saveBase(db, notebook.id, base, t);
   }
   return { resolved: true };
+}
+
+export interface RestorePageInput {
+  db: PkmsDatabase;
+  transport: GitHubTransport;
+  token: string;
+  notebookId: string;
+  itemId: string;
+  /** Commit sha (40 or 64 lowercase hex characters) whose page content should be restored. */
+  sha: string;
+  /** Accepted for parity with the other entry points; the revision timestamp is set by saveDoc. */
+  now?: () => number;
+}
+
+const COMMIT_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * Restores a page's document, title and tags from a past commit as a new local revision (outbox
+ * doc.update). Nothing is pushed here: the caller runs syncNotebook, which publishes the restored content.
+ */
+export async function restorePageFromCommit(input: RestorePageInput): Promise<{ title: string; revision: number }> {
+  const { db, transport, token, itemId } = input;
+  if (!COMMIT_SHA_PATTERN.test(input.sha)) {
+    throw new PkmsError("VALIDATION", "Commit sha must be 40 or 64 lowercase hex characters");
+  }
+  const repo = new PkmsRepository(db);
+  const notebook = await repo.getNotebook(input.notebookId);
+  const link = requireLink(notebook);
+  const dir = normalizeDir(link.path);
+  // The commit sha is used as the ref: GitHub's Contents API accepts a commit sha in ?ref=.
+  const ref: RepoRef = { owner: link.owner, repo: link.repo, branch: input.sha };
+
+  const current = await db.items.get(itemId);
+  if (!current || current.notebookId !== notebook.id || current.kind !== "page") {
+    throw new PkmsError("NOT_FOUND", "Page not found in this notebook");
+  }
+  const notebookFile = await transport.getFile(token, ref, repoPathOf(dir, NOTEBOOK_FILE));
+  const meta = parseNotebookMeta(base64ToText(notebookFile.contentBase64));
+  const entry = meta.items.find((i) => i.id === itemId && i.kind === "page");
+  if (!entry) throw new PkmsError("NOT_FOUND", "Page not found at that commit");
+  const pageFile = await transport.getFile(token, ref, repoPathOf(dir, `${entry.path}.json`));
+  const parsed = parsePageFile(base64ToText(pageFile.contentBase64));
+  if (!parsed || parsed.id !== itemId) throw new PkmsError("VALIDATION", "The page file at that commit is not valid");
+  const doc = validateDoc(parsed.doc);
+  const title = parsed.title.slice(0, MAX_TITLE_LENGTH);
+  if (!title.trim()) throw new PkmsError("VALIDATION", "The page title at that commit is empty");
+  const tags = normalizeTags(parsed.tags);
+
+  const saved = await repo.saveDoc(itemId, doc);
+  if (current.title !== title || JSON.stringify(current.tags) !== JSON.stringify(tags)) {
+    await repo.updateItem(itemId, { title, tags });
+  }
+  return { title, revision: saved.revision };
 }
 
 export async function confirmPublicPublish(input: { db: PkmsDatabase; notebookId: string }): Promise<void> {

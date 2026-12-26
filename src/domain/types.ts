@@ -1,5 +1,7 @@
 /** Domain types shared by persistence, sync, editor and UI. Pure, no framework imports. */
 
+import type { RepoNotebookMeta } from "./layout";
+
 export type ItemKind = "chapter" | "page";
 
 export type Logo =
@@ -173,6 +175,8 @@ export interface ConflictRecord {
   baseHash: string | null;
   remoteDoc: PageDocRecord | null;
   remoteItem: Item | null;
+  /** Notebook-metadata conflicts only (itemId "notebook"): the remote notebook.json as read at sync time. */
+  remoteNotebook?: RepoNotebookMeta | null;
   createdAt: number;
 }
 

@@ -440,3 +440,42 @@ describe("export helpers", () => {
     await expect(repo.renderPageMarkdown(ch.id)).rejects.toMatchObject({ code: "VALIDATION" });
   });
 });
+
+describe("sync link changes", () => {
+  const link = {
+    owner: "octocat",
+    repo: "notes",
+    branch: "main",
+    path: "linux",
+    publicPublishConfirmed: false,
+    lastSyncedAt: null,
+    lastCommitSha: null,
+  };
+
+  const confirm = async (id: string): Promise<void> => {
+    const nb = await db.notebooks.get(id);
+    if (!nb?.sync) throw new Error("expected a link");
+    await db.notebooks.put({ ...nb, sync: { ...nb.sync, publicPublishConfirmed: true } });
+  };
+
+  it("resets publicPublishConfirmed whenever owner, repo, branch or path changes or the link is removed", async () => {
+    const nb = await repo.createNotebook({ title: "Relink" });
+
+    const first = await repo.setNotebookSync(nb.id, { ...link, publicPublishConfirmed: true });
+    expect(first.sync?.publicPublishConfirmed).toBe(false);
+
+    await confirm(nb.id);
+    const same = await repo.setNotebookSync(nb.id, { ...(await repo.getNotebook(nb.id)).sync!, lastSyncedAt: 5 });
+    expect(same.sync?.publicPublishConfirmed).toBe(true);
+
+    await confirm(nb.id);
+    expect((await repo.setNotebookSync(nb.id, { ...link, branch: "dev", publicPublishConfirmed: true })).sync?.publicPublishConfirmed).toBe(false);
+    await confirm(nb.id);
+    expect((await repo.setNotebookSync(nb.id, { ...link, branch: "dev", path: "other", publicPublishConfirmed: true })).sync?.publicPublishConfirmed).toBe(false);
+    await confirm(nb.id);
+    expect((await repo.setNotebookSync(nb.id, { ...link, owner: "someone", publicPublishConfirmed: true })).sync?.publicPublishConfirmed).toBe(false);
+    await confirm(nb.id);
+    expect((await repo.setNotebookSync(nb.id, null)).sync).toBeNull();
+    expect((await repo.setNotebookSync(nb.id, { ...link, publicPublishConfirmed: true })).sync?.publicPublishConfirmed).toBe(false);
+  });
+});

@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetRepository } from "@/data/assets";
 import { createDatabase, type PkmsDatabase } from "@/data/db";
 import { PkmsRepository } from "@/data/repository";
@@ -7,7 +7,7 @@ import { PkmsError } from "@/domain/errors";
 import type { DocNode } from "@/domain/types";
 import { conflictCopyTitle } from "@/domain/sync";
 import { InMemoryGitHubTransport } from "./memoryTransport";
-import { confirmPublicPublish, resolveConflict, syncNotebook } from "./syncEngine";
+import { confirmPublicPublish, resolveConflict, restorePageFromCommit, syncNotebook } from "./syncEngine";
 
 const TOKEN = "gh-test-token";
 const OWNER = "octocat";
@@ -399,5 +399,256 @@ describe("lossy report and guards", () => {
     const nb = await repo.createNotebook({ title: "Sin enlace" });
     await expect(sync(nb.id)).rejects.toMatchObject({ code: "VALIDATION", message: "notebook is not linked" });
     await expect(sync(nb.id)).rejects.toBeInstanceOf(PkmsError);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* asset manifest & remote asset pull (schemaVersion 2)                */
+/* ------------------------------------------------------------------ */
+
+/** Opens a second, empty device linked to the same repository directory. */
+async function otherDevice(): Promise<{ db: PkmsDatabase; notebookId: string; name: string }> {
+  const name = `pkms-sync-device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const other = createDatabase(name);
+  const nb = await new PkmsRepository(other).createNotebook({ title: "Linux (otro dispositivo)" });
+  await other.notebooks.put({
+    ...nb,
+    sync: { owner: OWNER, repo: REPO, branch: "main", path: DIR, publicPublishConfirmed: false, lastSyncedAt: null, lastCommitSha: null },
+  });
+  return { db: other, notebookId: nb.id, name };
+}
+
+async function closeDevice(device: { db: PkmsDatabase; name: string }): Promise<void> {
+  device.db.close();
+  await Dexie.delete(device.name);
+}
+
+function remoteAssetPath(): string {
+  const path = transport
+    .listAllFiles(OWNER, REPO, "main")
+    .find((f) => /^linux\/assets\/filesystem-[0-9a-f]{8}\.png$/.test(f));
+  if (!path) throw new Error("remote asset not found");
+  return path;
+}
+
+async function pushPageWithAsset(): Promise<{ nbId: string; pageId: string; assetId: string }> {
+  const nbId = await linkedNotebook();
+  const asset = await new AssetRepository(db).putAsset({ notebookId: nbId, file: pngBlob(), name: "filesystem.png" });
+  const pageId = await addPage(nbId, "Apuntes", "hola");
+  await repo.saveDoc(pageId, {
+    type: "doc",
+    content: [para("hola"), { type: "image", attrs: { assetId: asset.id, alt: "diagram" } }],
+  });
+  await sync(nbId);
+  return { nbId, pageId, assetId: asset.id };
+}
+
+describe("asset manifest and remote asset pull", () => {
+  it("first push writes notebook.json schemaVersion 2 with the asset manifest and the asset file", async () => {
+    const { assetId } = await pushPageWithAsset();
+    const meta = JSON.parse(transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`) ?? "{}");
+    const row = await db.assets.get(assetId);
+
+    expect(meta.schemaVersion).toBe(2);
+    expect(meta.assets).toEqual([
+      { assetId, path: expect.stringMatching(/^assets\/filesystem-[0-9a-f]{8}\.png$/), hash: row?.hash },
+    ]);
+    expect(transport.listAllFiles(OWNER, REPO, "main")).toContain(`${DIR}/${meta.assets[0].path}`);
+  });
+
+  it("a fresh database pulls the page and the remote-only asset it references", async () => {
+    const { pageId, assetId } = await pushPageWithAsset();
+    const original = await db.assets.get(assetId);
+    const device = await otherDevice();
+    try {
+      const report = await syncNotebook({ db: device.db, transport, token: TOKEN, notebookId: device.notebookId, now: () => NOW });
+
+      expect(report.pulled).toEqual([pageId]);
+      expect(report.assetsPulled).toBe(1);
+      const pulled = await device.db.assets.get(assetId);
+      expect(pulled?.hash).toBe(original?.hash);
+      expect(pulled?.mime).toBe("image/png");
+      expect(new Uint8Array(pulled?.data ?? new ArrayBuffer(0))).toEqual(new Uint8Array(original?.data ?? new ArrayBuffer(0)));
+      expect((await new PkmsRepository(device.db).getDoc(pageId))?.plainText).toContain("hola");
+    } finally {
+      await closeDevice(device);
+    }
+  });
+
+  it.each([
+    ["hash mismatch with valid PNG magic", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9])],
+    ["invalid magic bytes", new TextEncoder().encode("not an image at all")],
+  ])("rejects a tampered remote asset (%s) with VALIDATION and stores nothing corrupt", async (_label, bytes) => {
+    const { pageId, assetId } = await pushPageWithAsset();
+    await transport.remoteEdit({ owner: OWNER, repo: REPO, path: remoteAssetPath(), content: bytes, message: "tamper" });
+    const device = await otherDevice();
+    try {
+      await expect(
+        syncNotebook({ db: device.db, transport, token: TOKEN, notebookId: device.notebookId, now: () => NOW }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
+      expect(await device.db.assets.get(assetId)).toBeUndefined();
+      expect(await device.db.items.get(pageId)).toBeUndefined();
+    } finally {
+      await closeDevice(device);
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* notebook metadata conflicts                                         */
+/* ------------------------------------------------------------------ */
+
+/** Local chapter rename and remote notebook description edit, so notebook.json diverged on both sides. */
+async function notebookStructureConflict(): Promise<{ nbId: string; chapterId: string }> {
+  const nbId = await linkedNotebook();
+  const chapter = await repo.createItem({ notebookId: nbId, kind: "chapter", title: "Intro" });
+  await sync(nbId);
+  await repo.updateItem(chapter.id, { title: "Introducción local" });
+  const meta = JSON.parse(transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`) ?? "{}");
+  meta.description = "cambio remoto";
+  await transport.remoteEdit({
+    owner: OWNER,
+    repo: REPO,
+    path: `${DIR}/notebook.json`,
+    content: JSON.stringify(meta, null, 2),
+    message: "edit notebook from web",
+  });
+  return { nbId, chapterId: chapter.id };
+}
+
+describe("notebook metadata conflicts", () => {
+  it("stores a notebook ConflictRecord and leaves local and remote untouched", async () => {
+    const { nbId, chapterId } = await notebookStructureConflict();
+    const remoteBefore = transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`);
+
+    const report = await sync(nbId);
+
+    expect(report.conflicts).toHaveLength(1);
+    const record = await db.conflicts.get(report.conflicts[0] as string);
+    expect(record).toMatchObject({ itemId: "notebook", notebookId: nbId, remoteDoc: null, remoteItem: null });
+    expect(record?.remoteNotebook?.description).toBe("cambio remoto");
+    expect(record?.localHash).toBeTruthy();
+    expect(record?.remoteHash).toBeTruthy();
+    expect(transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`)).toBe(remoteBefore);
+    expect((await db.items.get(chapterId))?.title).toBe("Introducción local");
+
+    const again = await sync(nbId);
+    expect(again.conflicts).toEqual(report.conflicts);
+    expect(await db.conflicts.count()).toBe(1);
+  });
+
+  it("keep-local pushes the local notebook.json over the remote and clears the conflict", async () => {
+    const { nbId } = await notebookStructureConflict();
+    const conflictId = (await sync(nbId)).conflicts[0] as string;
+
+    await expect(
+      resolveConflict({ db, transport, token: TOKEN, conflictId, resolution: "keep-local", now: () => NOW }),
+    ).resolves.toEqual({ resolved: true });
+
+    expect(await db.conflicts.get(conflictId)).toBeUndefined();
+    const remoteMeta = JSON.parse(transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`) ?? "{}");
+    expect(remoteMeta.items.find((i: { kind: string }) => i.kind === "chapter")?.title).toBe("Introducción local");
+    const next = await sync(nbId);
+    expect(next.conflicts).toEqual([]);
+    expect(next.pushed).toEqual([]);
+    expect(next.pulled).toEqual([]);
+  });
+
+  it("use-remote applies the remote notebook metadata locally, leaves remote untouched and clears the conflict", async () => {
+    const { nbId } = await notebookStructureConflict();
+    const conflictId = (await sync(nbId)).conflicts[0] as string;
+    const remoteBefore = transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`);
+
+    await expect(
+      resolveConflict({ db, transport, token: TOKEN, conflictId, resolution: "use-remote", now: () => NOW }),
+    ).resolves.toEqual({ resolved: true });
+
+    expect(await db.conflicts.get(conflictId)).toBeUndefined();
+    expect((await repo.getNotebook(nbId)).description).toBe("cambio remoto");
+    expect(transport.readText(OWNER, REPO, "main", `${DIR}/notebook.json`)).toBe(remoteBefore);
+    const next = await sync(nbId);
+    expect(next.conflicts).toEqual([]);
+  });
+
+  it("keep-both is rejected for notebook metadata and keeps the conflict row", async () => {
+    const { nbId } = await notebookStructureConflict();
+    const conflictId = (await sync(nbId)).conflicts[0] as string;
+
+    await expect(
+      resolveConflict({ db, transport, token: TOKEN, conflictId, resolution: "keep-both", now: () => NOW }),
+    ).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "Notebook metadata conflicts support keep-local or use-remote",
+    });
+    expect(await db.conflicts.get(conflictId)).toBeDefined();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* restore a page from a commit                                        */
+/* ------------------------------------------------------------------ */
+
+describe("restorePageFromCommit", () => {
+  it("restores the page content from an older commit as a new local revision queued for sync", async () => {
+    const nbId = await linkedNotebook();
+    const pageId = await addPage(nbId, "Alpha", "version uno");
+    const first = await sync(nbId);
+    const oldSha = first.commitSha as string;
+    await repo.saveDoc(pageId, docOf("version dos"));
+    await sync(nbId);
+    const before = await repo.getDoc(pageId);
+
+    const result = await restorePageFromCommit({
+      db,
+      transport,
+      token: TOKEN,
+      notebookId: nbId,
+      itemId: pageId,
+      sha: oldSha,
+      now: () => NOW,
+    });
+
+    expect(result.revision).toBe((before?.revision ?? 0) + 1);
+    expect((await repo.getDoc(pageId))?.plainText).toBe("version uno");
+    expect((await repo.listOutbox(nbId)).some((e) => e.op === "doc.update" && e.itemId === pageId)).toBe(true);
+  });
+
+  it.each(["main", "a".repeat(39), "A".repeat(40), "g".repeat(40), "a".repeat(41)])(
+    "rejects the malformed sha %s with VALIDATION",
+    async (sha) => {
+      const nbId = await linkedNotebook();
+      const pageId = await addPage(nbId, "Alpha", "hola");
+      await expect(
+        restorePageFromCommit({ db, transport, token: TOKEN, notebookId: nbId, itemId: pageId, sha, now: () => NOW }),
+      ).rejects.toMatchObject({ code: "VALIDATION" });
+    },
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* large files (Git Blobs API)                                         */
+/* ------------------------------------------------------------------ */
+
+describe("large file path", () => {
+  it("uses putLargeFile above the threshold, round-trips content and creates a commit", async () => {
+    const nbId = await linkedNotebook();
+    const pageId = await addPage(nbId, "Grande", "x".repeat(200));
+    const spy = vi.spyOn(transport, "putLargeFile");
+    const commitsBefore = transport.commitCount(OWNER, REPO);
+
+    const report = await syncNotebook({
+      db,
+      transport,
+      token: TOKEN,
+      notebookId: nbId,
+      now: () => NOW,
+      largeFileThresholdBytes: 64,
+    });
+
+    expect(spy).toHaveBeenCalled();
+    expect(report.pushed).toEqual([pageId]);
+    expect(report.commitSha).not.toBeNull();
+    expect(transport.commitCount(OWNER, REPO)).toBeGreaterThan(commitsBefore);
+    expect(remotePage(pageId)?.file.doc).toEqual(docOf("x".repeat(200)));
   });
 });

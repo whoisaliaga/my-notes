@@ -31,6 +31,8 @@ interface StoredCommit {
   message: string;
   date: string;
   path: string[];
+  /** Full file snapshot after this commit, so getFile can read any commit sha (restore-from-commit). */
+  files: Map<string, StoredFile>;
 }
 
 interface StoredBranch {
@@ -156,7 +158,7 @@ export class InMemoryGitHubTransport implements GitHubTransport {
 
   async getFile(token: string, ref: RepoRef, path: string): Promise<{ sha: string; contentBase64: string }> {
     this.loginOf(token);
-    const file = this.branchOf(ref).files.get(path);
+    const file = this.filesAt(ref).get(path);
     if (!file) throw new PkmsError("NOT_FOUND", `GitHub resource not found: ${path}`);
     return { sha: file.sha, contentBase64: file.contentBase64 };
   }
@@ -190,6 +192,18 @@ export class InMemoryGitHubTransport implements GitHubTransport {
     branch.files.delete(path);
     const commitSha = await this.commit(branch, message, [path]);
     return { commitSha };
+  }
+
+  async putLargeFile(
+    token: string,
+    ref: RepoRef,
+    path: string,
+    contentBase64: string,
+    message: string,
+    sha?: string,
+  ): Promise<PutFileResult> {
+    // In memory there is no size limit, so the Git Data path behaves exactly like a Contents write.
+    return this.putFile(token, ref, path, contentBase64, message, sha);
   }
 
   async listCommits(token: string, ref: RepoRef, path: string, perPage: number): Promise<CommitSummary[]> {
@@ -277,7 +291,7 @@ export class InMemoryGitHubTransport implements GitHubTransport {
     this.commitCounter += 1;
     const date = new Date(Date.UTC(2024, 0, 1) + this.commitCounter * 60_000).toISOString();
     const sha = (await sha256Hex(`${this.commitCounter}|${message}|${date}|${paths.join(",")}`)).slice(0, 40);
-    branch.commits.push({ sha, message, date, path: paths });
+    branch.commits.push({ sha, message, date, path: paths, files: new Map(branch.files) });
     return sha;
   }
 
@@ -295,6 +309,18 @@ export class InMemoryGitHubTransport implements GitHubTransport {
     const found = this.repos.get(keyOf(owner, repo));
     if (!found) throw new PkmsError("NOT_FOUND", "GitHub resource not found");
     return found;
+  }
+
+  /** Files visible at a branch name or at a commit sha (the latter is a read-only snapshot). */
+  private filesAt(ref: RepoRef): Map<string, StoredFile> {
+    const repo = this.repoOf(ref.owner, ref.repo);
+    const branch = repo.branches.get(ref.branch);
+    if (branch) return branch.files;
+    for (const candidate of repo.branches.values()) {
+      const commit = candidate.commits.find((c) => c.sha === ref.branch);
+      if (commit) return commit.files;
+    }
+    throw new PkmsError("NOT_FOUND", `Branch or commit ${ref.branch} not found`);
   }
 
   private branchOf(ref: RepoRef): StoredBranch {

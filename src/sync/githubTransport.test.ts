@@ -94,3 +94,47 @@ describe("helpers", () => {
     }
   });
 });
+
+describe("putLargeFile (Git Data API)", () => {
+  it("creates blob, tree and commit, then fast-forwards the branch", async () => {
+    const bodies: Record<string, unknown> = {};
+    const transport = transportWith((url, init) => {
+      const { pathname, search } = new URL(url);
+      const method = init.method ?? "GET";
+      const key = `${method} ${pathname}${search}`;
+      if (typeof init.body === "string") bodies[key] = JSON.parse(init.body);
+      if (method === "GET" && pathname.includes("/contents/")) return jsonResponse({ message: "Not Found" }, 404);
+      if (method === "POST" && pathname.endsWith("/git/blobs")) return jsonResponse({ sha: "blob1" }, 201);
+      if (method === "GET" && pathname.endsWith("/git/ref/heads/main")) return jsonResponse({ object: { sha: "head1" } });
+      if (method === "GET" && pathname.endsWith("/git/commits/head1")) return jsonResponse({ tree: { sha: "tree0" } });
+      if (method === "POST" && pathname.endsWith("/git/trees")) return jsonResponse({ sha: "tree1" }, 201);
+      if (method === "POST" && pathname.endsWith("/git/commits")) return jsonResponse({ sha: "commit1" }, 201);
+      if (method === "PATCH" && pathname.endsWith("/git/refs/heads/main")) return jsonResponse({ object: { sha: "commit1" } });
+      return jsonResponse({ message: `unexpected ${key}` }, 500);
+    });
+
+    const result = await transport.putLargeFile!(TOKEN, REF, "linux/big.json", "e30=", "sync: big");
+
+    expect(result).toEqual({ commitSha: "commit1", sha: "blob1" });
+    expect(bodies["POST /repos/octocat/notes/git/blobs"]).toEqual({ content: "e30=", encoding: "base64" });
+    expect(bodies["POST /repos/octocat/notes/git/trees"]).toEqual({
+      base_tree: "tree0",
+      tree: [{ path: "linux/big.json", mode: "100644", type: "blob", sha: "blob1" }],
+    });
+    expect(bodies["POST /repos/octocat/notes/git/commits"]).toEqual({ message: "sync: big", tree: "tree1", parents: ["head1"] });
+    expect(bodies["PATCH /repos/octocat/notes/git/refs/heads/main"]).toEqual({ sha: "commit1", force: false });
+  });
+
+  it("rejects an update whose sha does not match the current file with CONFLICT", async () => {
+    const transport = transportWith((url, init) => {
+      const { pathname } = new URL(url);
+      if ((init.method ?? "GET") === "GET" && pathname.includes("/contents/")) {
+        return jsonResponse({ sha: "remote-sha", type: "file" });
+      }
+      return jsonResponse({ message: "unexpected" }, 500);
+    });
+    await expect(transport.putLargeFile!(TOKEN, REF, "linux/big.json", "e30=", "sync", "stale-sha")).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+  });
+});
