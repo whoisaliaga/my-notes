@@ -2,6 +2,7 @@
 
 import { AlertTriangle, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { getRepository } from "@/data/clientRepos";
 import { slugify } from "@/domain/text";
 import type { Notebook } from "@/domain/types";
 import { isSafeRepoPath } from "@/domain/validation";
@@ -9,6 +10,7 @@ import { useSync } from "@/state/sync";
 import { useWorkspace } from "@/state/workspace";
 import type { GitHubToken } from "@/sync/auth";
 import type { RepoSummary } from "@/sync/githubTransport";
+import { importNotebookFromRepo } from "@/sync/importRepo";
 import { getSyncTransport } from "@/sync/transportFactory";
 import { DialogShell } from "./Dialogs";
 
@@ -393,6 +395,8 @@ function RepoList({ token }: { token: string }) {
           setReloadKey((k) => k + 1);
         }}
       />
+
+      <ImportSection token={token} repos={repos ?? []} />
     </div>
   );
 }
@@ -493,6 +497,122 @@ function RepoCreator({ token, onCreated }: { token: string; onCreated: (repo: Re
           </div>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Import                                                               */
+/* ------------------------------------------------------------------ */
+
+function ImportSection({ token, repos }: { token: string; repos: RepoSummary[] }) {
+  const [selectedKey, setSelectedKey] = useState("");
+  const [branchOverride, setBranchOverride] = useState<string | null>(null);
+  const [folder, setFolder] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const selected = repos.find((r) => fullName(r) === selectedKey) ?? repos[0];
+  const branch = branchOverride ?? (selected?.defaultBranch || "main");
+
+  const run = async (): Promise<void> => {
+    if (!selected) return;
+    const branchName = branch.trim() || "main";
+    if (!BRANCH_RE.test(branchName) || branchName.includes("..")) {
+      setError("Branch may only use letters, digits, '.', '_', '-' and '/'.");
+      return;
+    }
+    const folderPath = folder.trim();
+    if (folderPath && !isSafeRepoPath(folderPath)) {
+      setError("Folder path must be relative and use letters, digits, '.', '_', '-' or '/'.");
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await importNotebookFromRepo({
+        db: getRepository().database,
+        transport: getSyncTransport(),
+        token,
+        owner: selected.owner,
+        repo: selected.repo,
+        branch: branchName,
+        path: folderPath,
+      });
+      const ws = useWorkspace.getState();
+      await ws.refreshNotebooks();
+      await ws.selectNotebook(result.notebookId);
+      const title = useWorkspace.getState().notebooks.find((n) => n.id === result.notebookId)?.title ?? "Imported notebook";
+      ws.notify("success", `Imported notebook "${title}" (${result.pages} ${result.pages === 1 ? "page" : "pages"})`);
+      ws.setDialog(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const labelClass = "block text-[11px] font-medium text-muted";
+  const inputClass = "mt-0.5 w-full rounded-md border border-app bg-app px-2 py-1 text-xs";
+
+  return (
+    <section aria-label="Import from repository" className="space-y-2 rounded-md border border-app p-2">
+      <h3 className="text-xs font-medium">Import a notebook from a repository</h3>
+      <p className="text-[11px] text-muted">Reads a notebook written by this app (notebook.json). Imported content gets new ids and is not linked.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <span className={labelClass}>Repository</span>
+          <select
+            aria-label="Repository to import"
+            className={inputClass}
+            disabled={repos.length === 0 || busy}
+            value={selected ? fullName(selected) : ""}
+            onChange={(e) => {
+              setSelectedKey(e.target.value);
+              setBranchOverride(null);
+            }}
+          >
+            {repos.map((r) => (
+              <option key={fullName(r)} value={fullName(r)}>
+                {`${fullName(r)} (${r.private ? "private" : "public"})`}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="import-branch">
+            Import branch
+          </label>
+          <input id="import-branch" className={inputClass} value={branch} onChange={(e) => setBranchOverride(e.target.value)} />
+        </div>
+      </div>
+      <div>
+        <label className={labelClass} htmlFor="import-folder">
+          Import folder
+        </label>
+        <input
+          id="import-folder"
+          className={inputClass}
+          placeholder="Repository root"
+          value={folder}
+          onChange={(e) => setFolder(e.target.value)}
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-[color:var(--danger)]">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={busy || !selected}
+          className="btn-primary rounded-md px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+          onClick={() => void run()}
+        >
+          {busy ? "Importing…" : "Import notebook"}
+        </button>
+      </div>
     </section>
   );
 }

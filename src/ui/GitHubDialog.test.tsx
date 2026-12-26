@@ -227,3 +227,78 @@ describe("GitHubDialog: unlink", () => {
     await waitFor(() => expect(within(rowFor("octocat/notes")).queryByRole("button", { name: "Unlink" })).toBeNull());
   });
 });
+
+describe("GitHubDialog: import from repository", () => {
+  const notebookFixture = JSON.stringify({
+    schemaVersion: 1,
+    id: "remote-nb",
+    title: "Remote Book",
+    description: "",
+    category: null,
+    color: "#2563eb",
+    logo: { type: "icon", name: "book-open" },
+    tags: [],
+    items: [
+      { id: "ch-1", kind: "chapter", parentId: null, title: "Intro", order: 1, icon: null, tags: [], favorite: false, archived: false, path: "chapters/01-intro" },
+      { id: "pg-1", kind: "page", parentId: "ch-1", title: "Welcome", order: 1, icon: null, tags: [], favorite: false, archived: false, path: "chapters/01-intro/welcome" },
+    ],
+  });
+  const pageFixture = JSON.stringify({
+    schemaVersion: 1,
+    id: "pg-1",
+    title: "Welcome",
+    tags: [],
+    hash: "",
+    doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "hello" }] }] },
+  });
+
+  it("imports the notebook from the selected repository, selects it and closes the dialog", async () => {
+    await renderConnected();
+    await transport.seedFile({ owner: "octocat", repo: "notes", path: "notebook.json", content: notebookFixture, message: "seed" });
+    await transport.seedFile({
+      owner: "octocat",
+      repo: "notes",
+      path: "chapters/01-intro/welcome.json",
+      content: pageFixture,
+      message: "seed",
+    });
+
+    const section = screen.getByRole("region", { name: "Import from repository" });
+    expect(within(section).getByRole("heading", { name: "Import a notebook from a repository" })).toBeInTheDocument();
+    fireEvent.change(within(section).getByLabelText("Repository to import"), { target: { value: "octocat/notes" } });
+    expect(within(section).getByLabelText("Import branch")).toHaveValue("main");
+    expect(within(section).getByLabelText("Import folder")).toHaveValue("");
+    fireEvent.click(within(section).getByRole("button", { name: "Import notebook" }));
+
+    await waitFor(() => expect(useWorkspace.getState().dialog).toBeNull());
+    const imported = await repo.listNotebooks();
+    expect(imported.map((n) => n.title)).toEqual(["Remote Book"]);
+    const importedId = imported[0]?.id;
+    expect(useWorkspace.getState().notebooks.map((n) => n.id)).toEqual([importedId]);
+    expect(useWorkspace.getState().selectedNotebookId).toBe(importedId);
+    expect(useWorkspace.getState().toasts.map((t) => t.message)).toContain('Imported notebook "Remote Book" (1 page)');
+  });
+
+  it("shows the import error inline and keeps the dialog open when the repository has no notebook.json", async () => {
+    await renderConnected();
+    await transport.seedFile({ owner: "octocat", repo: "notes", path: "README.md", content: "# Notes\n", message: "md" });
+    const section = screen.getByRole("region", { name: "Import from repository" });
+    fireEvent.change(within(section).getByLabelText("Repository to import"), { target: { value: "octocat/notes" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Import notebook" }));
+
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "Repository has no notebook.json — Markdown-only import is not supported yet",
+    );
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "github" });
+    expect(await repo.listNotebooks()).toHaveLength(0);
+  });
+
+  it("rejects an unsafe import folder without calling the transport", async () => {
+    await renderConnected();
+    const section = screen.getByRole("region", { name: "Import from repository" });
+    fireEvent.change(within(section).getByLabelText("Import folder"), { target: { value: "../escape" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Import notebook" }));
+    expect(await within(section).findByRole("alert")).toHaveTextContent("Folder path must be relative");
+    expect(await repo.listNotebooks()).toHaveLength(0);
+  });
+});
