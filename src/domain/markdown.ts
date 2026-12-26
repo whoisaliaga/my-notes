@@ -209,6 +209,21 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
           .join("\n");
         return `> [!${alert}]\n${body}`;
       }
+      case "toggleBlock": {
+        const children = node.content ?? [];
+        const summaryNode = children.find((c) => c.type === "toggleSummary");
+        const bodyNode = children.find((c) => c.type === "toggleBody");
+        // Summary is HTML-embedded, so it is emitted as plain escaped text (Markdown escapes would show literally).
+        const summary = escapeHtmlText(summaryNode ? textContent(summaryNode) : "Toggle");
+        const body = renderBlocks(bodyNode?.content ?? []);
+        lossyOnce("Toggle blocks are exported as HTML <details>.");
+        const open = node.attrs?.open === false ? "" : " open";
+        return `<details${open}>\n<summary>${summary}</summary>\n\n${body}\n\n</details>`;
+      }
+      case "toggleSummary":
+        return renderInlineChildren(node);
+      case "toggleBody":
+        return renderBlocks(node.content ?? []);
       case "definition": {
         const term = String(node.attrs?.term ?? "");
         const body = renderBlocks(node.content ?? []);
@@ -252,6 +267,10 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
   if (footnoteDefs.length > 0) body += `\n\n${footnoteDefs.join("\n")}`;
 
   return { markdown: `${body.trim()}\n`, lossy: [...lossy] };
+}
+
+function escapeHtmlText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function escapeInline(text: string): string {

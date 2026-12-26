@@ -210,3 +210,30 @@ describe("renderDocHtml — wiki links", () => {
     expect(html).toContain("Docker &lt;Basics&gt;");
   });
 });
+
+describe("toggle block HTML (3.4)", () => {
+  const toggleDoc = (open: boolean | undefined): DocNode => ({
+    type: "doc",
+    content: [
+      {
+        type: "toggleBlock",
+        ...(open === undefined ? {} : { attrs: { open } }),
+        content: [
+          { type: "toggleSummary", content: [text(`<b>Q&A</b>`)] },
+          { type: "toggleBody", content: [para(text("answer"))] },
+        ],
+      },
+    ],
+  });
+
+  it("open toggle renders <details open> with an escaped summary and body", () => {
+    const { html } = renderDocHtml(toggleDoc(true));
+    expect(html).toContain('<details open class="pkms-toggle" data-toggle-block><summary>&lt;b&gt;Q&amp;A&lt;/b&gt;</summary><p>answer</p></details>');
+  });
+
+  it("closed toggle renders <details> without open", () => {
+    const { html } = renderDocHtml(toggleDoc(false));
+    expect(html).toContain('<details class="pkms-toggle" data-toggle-block><summary>');
+    expect(html).not.toContain("<details open");
+  });
+});

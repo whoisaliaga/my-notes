@@ -27,6 +27,7 @@ import { Footnote } from "@/editor/nodes/Footnote";
 import { Indent } from "@/editor/nodes/Indent";
 import { FileAttachment } from "@/editor/nodes/FileAttachment";
 import { Mermaid } from "@/editor/nodes/Mermaid";
+import { ToggleBlock } from "@/editor/nodes/ToggleBlock";
 import { PkmsImage } from "@/editor/nodes/PkmsImage";
 import { WikiLink, type WikiLinkOptions } from "@/editor/nodes/WikiLink";
 import { WikiSuggestion, type WikiSuggestionItem } from "@/editor/wikiSuggestion";
@@ -184,6 +185,7 @@ export function buildExtensions(opts: BuildExtensionsOptions): Extensions {
     Placeholder.configure({ placeholder: "Start writing, or type / for blocks…" }),
     Callout,
     Definition,
+    ToggleBlock,
     Footnote,
     Mermaid,
     PkmsImage.configure({ notebookId: opts.notebookId, onError: opts.onError }),

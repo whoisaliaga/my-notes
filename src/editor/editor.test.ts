@@ -197,3 +197,75 @@ describe("wiki links in the editor", () => {
     expect(firstWikiLink(ed.getJSON())?.attrs).toEqual({ targetItemId: "pg-2", label: "Beta" });
   });
 });
+
+describe("toggle block (3.4) in the editor", () => {
+  const toggleOf = (json: unknown): Record<string, unknown> | undefined =>
+    ((json as { content?: Record<string, unknown>[] }).content ?? []).find((n) => n.type === "toggleBlock");
+
+  it("registers toggleBlock, toggleSummary and toggleBody", () => {
+    const ed = makeEditor();
+    for (const name of ["toggleBlock", "toggleSummary", "toggleBody"]) {
+      expect(ed.schema.nodes[name], `missing ${name}`).toBeDefined();
+    }
+  });
+
+  it("insertToggleBlock on an empty paragraph replaces it with the node structure", () => {
+    const ed = makeEditor();
+    expect(ed.commands.insertToggleBlock()).toBe(true);
+    const json = ed.getJSON();
+    expect(json.content?.[0]?.type).toBe("toggleBlock");
+    expect(toggleOf(json)).toMatchObject({
+      type: "toggleBlock",
+      attrs: { open: true },
+      content: [
+        { type: "toggleSummary", content: [{ type: "text", text: "Toggle block" }] },
+        { type: "toggleBody", content: [{ type: "paragraph" }] },
+      ],
+    });
+    expect(() => validateDoc(json)).not.toThrow();
+  });
+
+  it("insertToggleBlock inside a non-empty paragraph keeps the text and stays valid", () => {
+    const ed = makeEditor({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] });
+    ed.commands.setTextSelection(3);
+    ed.commands.insertToggleBlock();
+    const json = ed.getJSON();
+    expect(toggleOf(json)).toBeDefined();
+    expect(json.content?.[0]).toMatchObject({ type: "paragraph" });
+    expect(plainTextFromDoc(json as DocNode)).toContain("Hello");
+    expect(() => validateDoc(json)).not.toThrow();
+  });
+
+  it("setToggleOpen toggles attrs.open on the containing toggle block", () => {
+    const ed = makeEditor();
+    ed.commands.insertToggleBlock();
+    expect(ed.commands.setToggleOpen(false)).toBe(true);
+    expect(toggleOf(ed.getJSON())?.attrs).toEqual({ open: false });
+    ed.commands.setToggleOpen(true);
+    expect(toggleOf(ed.getJSON())?.attrs).toEqual({ open: true });
+  });
+
+  it("setToggleOpen outside a toggle block is a no-op", () => {
+    const ed = makeEditor();
+    expect(ed.commands.setToggleOpen(false)).toBe(false);
+  });
+
+  it("round-trips a stored toggle block with the open attribute", () => {
+    const stored = {
+      type: "doc",
+      content: [
+        {
+          type: "toggleBlock",
+          attrs: { open: false },
+          content: [
+            { type: "toggleSummary", content: [{ type: "text", text: "Stored" }] },
+            { type: "toggleBody", content: [{ type: "paragraph", content: [{ type: "text", text: "Inside" }] }] },
+          ],
+        },
+      ],
+    };
+    const ed = makeEditor(stored);
+    expect(toggleOf(ed.getJSON())?.attrs).toEqual({ open: false });
+    expect(ed.getHTML()).toContain('data-open="false"');
+  });
+});

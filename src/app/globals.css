@@ -298,6 +298,14 @@ body {
 .pkms-definition-body { margin-top: 0.15em; }
 .pkms-definition-body > :first-child { margin-top: 0; }
 
+/* Collapsible (toggle) block */
+.pkms-toggle { position: relative; border-left: 2px solid var(--border); padding-left: 1.6em; margin: 0.5em 0; }
+.pkms-toggle-btn { position: absolute; left: 0.1em; top: 0.15em; display: inline-flex; align-items: center; justify-content: center; width: 1.3em; height: 1.3em; border-radius: 4px; color: var(--text-muted); }
+.pkms-toggle-btn:hover { background: var(--hover); color: var(--text); }
+.pkms-toggle-summary { font-weight: 600; margin: 0; }
+.pkms-toggle[data-open="false"] .pkms-toggle-body { display: none; }
+.pkms-toggle-body > :first-child { margin-top: 0.35em; }
+
 /* Footnote */
 .pkms-footnote-ref { font-size: 0.75em; vertical-align: super; color: var(--accent); font-weight: 600; }
 .pkms-footnote-def {

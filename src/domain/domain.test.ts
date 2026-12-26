@@ -471,3 +471,44 @@ describe("wiki links [[Page]] (domain)", () => {
     expect(md("pages/beta.md")).toBe("[Alpha](pages/alpha.md)\n");
   });
 });
+
+describe("toggle block (3.4)", () => {
+  const toggle = (open: boolean | undefined): DocNode => ({
+    type: "toggleBlock",
+    ...(open === undefined ? {} : { attrs: { open } }),
+    content: [
+      { type: "toggleSummary", content: [{ type: "text", text: "More <info>" }] },
+      { type: "toggleBody", content: [{ type: "paragraph", content: [{ type: "text", text: "Hidden body" }] }] },
+    ],
+  });
+
+  it("markdown projection of an open toggle uses <details open> with summary, body and lossy note", () => {
+    const { markdown, lossy } = renderMarkdown({ type: "doc", content: [toggle(true)] });
+    expect(markdown).toContain("<details open>");
+    expect(markdown).toContain("<summary>More &lt;info&gt;</summary>");
+    expect(markdown).toContain("Hidden body");
+    expect(markdown).toContain("</details>");
+    expect(lossy).toContain("Toggle blocks are exported as HTML <details>.");
+  });
+
+  it("markdown projection of a closed toggle omits the open attribute", () => {
+    const { markdown } = renderMarkdown({ type: "doc", content: [toggle(false)] });
+    expect(markdown).toContain("<details>\n<summary>");
+    expect(markdown).not.toContain("<details open>");
+  });
+
+  it("plain text includes the toggle summary and body", () => {
+    expect(plainTextFromDoc({ type: "doc", content: [toggle(true)] })).toContain("Hidden body");
+    expect(plainTextFromDoc({ type: "doc", content: [toggle(true)] })).toContain("More <info>");
+  });
+
+  it("validateDoc accepts toggleBlock, toggleSummary and toggleBody", () => {
+    expect(() => validateDoc({ type: "doc", content: [toggle(false)] })).not.toThrow();
+  });
+
+  it("PRESERVE: callout plain text and markdown output are unchanged", () => {
+    const callout: DocNode = { type: "callout", attrs: { kind: "note" }, content: [{ type: "paragraph", content: [{ type: "text", text: "Careful" }] }] };
+    expect(plainTextFromDoc({ type: "doc", content: [callout] })).toBe("Careful");
+    expect(renderMarkdown({ type: "doc", content: [callout] }).markdown).toBe("> [!NOTE]\n> Careful\n");
+  });
+});

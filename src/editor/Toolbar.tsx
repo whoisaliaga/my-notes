@@ -82,6 +82,7 @@ const BLOCK_OPTIONS: { value: string; label: string }[] = [
   { value: "callout:warning", label: "Warning callout" },
   { value: "callout:observation", label: "Observation callout" },
   { value: "definition", label: "Definition block" },
+  { value: "toggleBlock", label: "Toggle block" },
   { value: "blockMath", label: "Math block" },
   { value: "mermaid", label: "Mermaid diagram" },
 ];
@@ -111,6 +112,9 @@ interface ToolbarSnapshot {
 function readBlockValue(editor: Editor): string {
   for (let level = 1; level <= 6; level += 1) {
     if (editor.isActive("heading", { level })) return `heading:${level}`;
+  }
+  if (editor.isActive("toggleBlock") || editor.isActive("toggleSummary") || editor.isActive("toggleBody")) {
+    return "toggleBlock";
   }
   const simple = ["bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "definition", "blockMath", "mermaid"];
   for (const name of simple) {
@@ -183,6 +187,8 @@ function applyBlock(editor: Editor, value: string): void {
         chain().insertContent({ type: "definition", attrs: { term: "" }, content: [{ type: "paragraph" }] }).run();
       }
       return;
+    case "toggleBlock":
+      return void chain().insertToggleBlock().run();
     case "blockMath":
       return void chain().insertBlockMath({ latex: "\\sum_{i=1}^{n} i" }).run();
     case "mermaid":

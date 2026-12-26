@@ -261,6 +261,18 @@ export function renderDocHtml(doc: DocNode, opts: RenderHtmlOptions = {}): Rende
         const titleHtml = title ? `<div class="pkms-callout-title">${escapeHtml(title)}</div>` : "";
         return `<div class="pkms-callout" data-kind="${kind}">${titleHtml}${blocksOf(node.content)}</div>`;
       }
+      case "toggleBlock": {
+        const children = node.content ?? [];
+        const summaryNode = children.find((c) => c.type === "toggleSummary");
+        const bodyNode = children.find((c) => c.type === "toggleBody");
+        const summary = summaryNode ? inlineChildren(summaryNode) : "Toggle";
+        const open = node.attrs?.open === false ? "" : " open";
+        return `<details${open} class="pkms-toggle" data-toggle-block><summary>${summary}</summary>${blocksOf(bodyNode?.content)}</details>`;
+      }
+      case "toggleSummary":
+        return inlineChildren(node);
+      case "toggleBody":
+        return blocksOf(node.content);
       case "definition": {
         const term = escapeHtml(str(node.attrs?.term));
         return `<div class="pkms-definition" data-term="${term}"><div class="pkms-definition-term">${term}</div><div class="pkms-definition-body">${blocksOf(node.content)}</div></div>`;
