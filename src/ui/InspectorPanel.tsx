@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, GitBranch, Cloud, Loader2, RefreshCw, Star } from "lucide-react";
+import { Archive, GitBranch, Cloud, History, Loader2, RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { extractHeadings } from "@/domain/toc";
@@ -188,12 +188,14 @@ function GitHubSyncSection({ notebook, itemId }: { notebook: Notebook | undefine
           {pending > 0 ? <div className="text-muted">{pending} queued changes</div> : null}
           {conflicts > 0 ? (
             <div>
-              <span
-                className="inline-block rounded-full border border-app px-1.5 py-px text-[color:var(--warning)]"
-                title="Conflicts need manual resolution, which is not available in this version yet."
+              <button
+                type="button"
+                className="inline-block rounded-full border border-app px-1.5 py-px text-[color:var(--warning)] hover:bg-hover"
+                title="Choose which version to keep for each conflicting page"
+                onClick={() => notebookId && setDialog({ kind: "conflicts", notebookId })}
               >
-                {conflicts} {conflicts === 1 ? "conflict" : "conflicts"}
-              </span>
+                Resolve conflicts ({conflicts})
+              </button>
             </div>
           ) : null}
           {report ? (
@@ -210,6 +212,14 @@ function GitHubSyncSection({ notebook, itemId }: { notebook: Notebook | undefine
               onClick={() => notebookId && void useSync.getState().syncNow(notebookId)}
             >
               Sync now
+            </button>
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded border border-app px-2 py-1 text-[11px] hover:bg-hover"
+              title="Browse past versions and restore a page"
+              onClick={() => notebookId && setDialog({ kind: "history", notebookId })}
+            >
+              <History size={12} aria-hidden /> History…
             </button>
             <button
               type="button"

@@ -8,15 +8,19 @@ import type { Item } from "@/domain/types";
 import { useSync } from "@/state/sync";
 import { useWorkspace } from "@/state/workspace";
 import { BackupDialog } from "./BackupDialog";
+import { ConflictDialog } from "./ConflictDialog";
+import { HistoryDialog } from "./HistoryDialog";
 
 export function DialogShell({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  wide?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -32,7 +36,7 @@ export function DialogShell({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="thin-scroll max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-app bg-panel p-5 shadow-pop"
+        className={`thin-scroll max-h-[90vh] w-full ${wide ? "max-w-3xl" : "max-w-md"} overflow-y-auto rounded-xl border border-app bg-panel p-5 shadow-pop`}
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">{title}</h2>
@@ -354,6 +358,8 @@ export function DialogHost() {
   if (dialog.kind === "move") return <MoveDialog itemId={dialog.itemId} />;
   if (dialog.kind === "templates") return <TemplatesDialog />;
   if (dialog.kind === "backup") return <BackupDialog />;
+  if (dialog.kind === "conflicts") return <ConflictDialog notebookId={dialog.notebookId} />;
+  if (dialog.kind === "history") return <HistoryDialog notebookId={dialog.notebookId} />;
   if (dialog.kind === "public-confirm") {
     return (
       <ConfirmDialog

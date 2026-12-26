@@ -242,6 +242,23 @@ describe("useSync: syncNow", () => {
     expect((await repo.getDoc(pageId))?.doc).toEqual(textDoc("local edit"));
   });
 
+  it("opens the conflicts dialog when a sync records a conflict, and not before", async () => {
+    const { notebookId, pageId } = await seedLinkedNotebook({ private: true });
+    await useSync.getState().syncNow(notebookId);
+    expect(useWorkspace.getState().dialog).toBeNull();
+
+    await repo.saveDoc(pageId, textDoc("local edit"));
+    const pageFile = transport.listAllFiles(OWNER, REPO).find((p) => p.endsWith(".json") && p !== "notebook.json");
+    if (!pageFile) throw new Error("page json missing from fake repo");
+    const remote = JSON.parse(transport.readText(OWNER, REPO, "main", pageFile) ?? "{}") as Record<string, unknown>;
+    remote.doc = textDoc("remote edit");
+    await transport.remoteEdit({ owner: OWNER, repo: REPO, path: pageFile, content: JSON.stringify(remote), message: "remote" });
+
+    await useSync.getState().syncNow(notebookId);
+    expect(useSync.getState().byNotebook[notebookId]?.conflictCount).toBe(1);
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "conflicts", notebookId });
+  });
+
   it("without a token sets phase error with the message and does not throw", async () => {
     const { notebookId } = await seedLinkedNotebook({ private: true });
     useSync.setState({ token: null, login: null });

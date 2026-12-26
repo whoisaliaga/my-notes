@@ -150,6 +150,20 @@ describe("InspectorPanel: GitHub sync card", () => {
     expect(transport.commitCount("octocat", "notes")).toBeGreaterThan(0);
   });
 
+  it("opens the conflicts dialog from the conflicts button and the history dialog from History…", async () => {
+    const nb = await linkedNotebook();
+    setWorkspace([nb], nb.id);
+    useSync.setState({ token: { token: "tok-1", login: "octocat" }, login: "octocat" });
+    seedPhase(nb.id, { phase: "synced", conflictCount: 2 });
+    render(<InspectorPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Resolve conflicts (2)" }));
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "conflicts", notebookId: nb.id });
+
+    fireEvent.click(screen.getByRole("button", { name: "History…" }));
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "history", notebookId: nb.id });
+  });
+
   it("offers Confirm & sync when the repository needs public confirmation", async () => {
     const nb = await linkedNotebook();
     setWorkspace([nb], nb.id);

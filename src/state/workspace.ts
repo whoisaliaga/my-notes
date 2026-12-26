@@ -42,6 +42,8 @@ export type DialogState =
   | { kind: "backup" }
   | { kind: "github" }
   | { kind: "public-confirm"; notebookId: string }
+  | { kind: "conflicts"; notebookId: string }
+  | { kind: "history"; notebookId: string }
   | null;
 
 export interface MoveTarget {
@@ -75,6 +77,8 @@ interface WorkspaceState {
   refreshNotebooks: () => Promise<void>;
   refreshItems: () => Promise<void>;
   refreshTemplates: () => Promise<void>;
+  /** Re-reads the open page from storage (after a sync resolution or restore changed it). */
+  reloadCurrentDoc: () => Promise<void>;
 
   notify: (kind: Toast["kind"], message: string) => void;
   dismissToast: (id: string) => void;
@@ -210,6 +214,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       includeTrashed: true,
     });
     set({ items });
+  },
+
+  async reloadCurrentDoc() {
+    const id = get().selectedItemId;
+    if (!id) return;
+    set({ selectedItemId: null, doc: null, saveStatus: "idle" });
+    await get().selectItem(id);
   },
 
   async refreshTemplates() {

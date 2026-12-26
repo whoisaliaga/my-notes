@@ -354,6 +354,10 @@ export const useSync = create<SyncState>((set, get) => ({
               `${report.deleted.length} deleted, ${report.assetsPulled} assets`,
           );
           if (report.lossy.length > 0) notify("info", `Not fully preserved: ${report.lossy.join(", ")}`);
+          if (report.conflicts.length > 0) {
+            // Conflicts need a manual choice: open the resolution dialog right away.
+            useWorkspace.getState().setDialog({ kind: "conflicts", notebookId });
+          }
         }
       } catch (error) {
         const message = errorText(error);
