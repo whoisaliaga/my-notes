@@ -46,6 +46,7 @@ export type DialogState =
   | { kind: "history"; notebookId: string }
   | { kind: "export"; notebookId: string; itemId: string | null }
   | { kind: "import" }
+  | { kind: "graph" }
   | null;
 
 export interface MoveTarget {
@@ -66,6 +67,8 @@ interface WorkspaceState {
   saveError: string | null;
   toasts: Toast[];
   searchOpen: boolean;
+  /** Optional initial query for the search palette (e.g. "tag:linux" from the Tags section). */
+  searchSeed: string | null;
   dialog: DialogState;
   templates: Template[];
   compactPanel: "left" | "right" | null;
@@ -86,6 +89,7 @@ interface WorkspaceState {
   dismissToast: (id: string) => void;
   setDialog: (dialog: DialogState) => void;
   setSearchOpen: (open: boolean) => void;
+  setSearchSeed: (seed: string | null) => void;
   setCompactPanel: (panel: "left" | "right" | null) => void;
   setRightPanelForcedOpen: (open: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
@@ -152,6 +156,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   saveError: null,
   toasts: [],
   searchOpen: false,
+  searchSeed: null,
   dialog: null,
   templates: [],
   compactPanel: null,
@@ -246,6 +251,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   setSearchOpen(open) {
     set({ searchOpen: open });
+  },
+
+  setSearchSeed(seed) {
+    set({ searchSeed: seed });
   },
 
   setCompactPanel(panel) {

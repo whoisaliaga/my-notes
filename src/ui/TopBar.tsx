@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
   Monitor,
   Moon,
+  Network,
   PanelLeft,
   PanelRight,
   Search,
@@ -119,6 +120,15 @@ export function TopBar() {
           onClick={() => setDialog({ kind: "github" })}
         >
           <Cloud size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Knowledge graph"
+          title="Knowledge graph"
+          onClick={() => setDialog({ kind: "graph" })}
+        >
+          <Network size={16} aria-hidden />
         </button>
         <button
           type="button"

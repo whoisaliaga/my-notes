@@ -10,6 +10,7 @@ import { useWorkspace } from "@/state/workspace";
 import { BackupDialog } from "./BackupDialog";
 import { ConflictDialog } from "./ConflictDialog";
 import { ExportDialog } from "./ExportDialog";
+import { GraphDialog } from "./GraphDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { ImportDialog } from "./ImportDialog";
 
@@ -364,6 +365,7 @@ export function DialogHost() {
   if (dialog.kind === "history") return <HistoryDialog notebookId={dialog.notebookId} />;
   if (dialog.kind === "export") return <ExportDialog notebookId={dialog.notebookId} itemId={dialog.itemId} />;
   if (dialog.kind === "import") return <ImportDialog />;
+  if (dialog.kind === "graph") return <GraphDialog />;
   if (dialog.kind === "public-confirm") {
     return (
       <ConfirmDialog
