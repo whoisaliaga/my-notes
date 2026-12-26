@@ -74,19 +74,19 @@ Gaps reported when the engine landed; fix before exposing UI:
 - Offline: queue retained, status "Offline — changes queued (N)".
 - Tests: scheduler with fake timers (no overlap, debounce), report mapping, error surfacing.
 
-### 1.5 Conflicts UI (`src/ui/ConflictDialog.tsx`) — M
+### 1.5 Conflicts UI (`src/ui/ConflictDialog.tsx`) — M — **DONE** `3636237`
 - List `db.conflicts` for the notebook: page title, local vs remote preview (rendered plain text
   or sanitized doc preview), actions **Keep local / Use remote / Keep both** → `resolveConflict`.
 - Notebook-metadata conflict variant (from 1.1).
 - After resolution: refresh docs/items, rerun sync if queued, badge decrements.
 - Tests: store integration with in-memory transport (reuse `InMemoryGitHubTransport` pattern).
 
-### 1.6 History & restore UI (`src/ui/HistoryDialog.tsx`) — S–M
+### 1.6 History & restore UI (`src/ui/HistoryDialog.tsx`) — S–M — **DONE** `3636237`
 - `listCommits(owner, repo, branch, path)` listed per notebook; per page show commits touching its
   path; "Restore this version" → `restorePageFromCommit` → push; toast with result.
 - Tests: engine restore helper + UI mapping.
 
-### 1.7 Import an existing repository (`src/sync/importRepo.ts` + dialog) — M
+### 1.7 Import an existing repository (`src/sync/importRepo.ts` + dialog) — M — **DONE (JSON; md-only fallback with 1.8)** `dc42888`
 - Read `notebook.json` (v1/v2) + pages JSON; Markdown-only fallback: parse `.md` into docs and
   report rejected/unknown nodes. Download assets from manifest (1.1).
 - Create local notebook (new id), items tree, docs (reindexed), assets; conflict-free (new ids).
