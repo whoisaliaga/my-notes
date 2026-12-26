@@ -2,6 +2,7 @@
 
 import {
   DatabaseBackup,
+  Download,
   Focus,
   Cloud,
   LayoutTemplate,
@@ -11,6 +12,7 @@ import {
   PanelRight,
   Search,
   Sun,
+  Upload,
 } from "lucide-react";
 import { useWorkspace } from "@/state/workspace";
 import { usePanels } from "./usePanels";
@@ -22,6 +24,8 @@ export function TopBar() {
   const setDialog = useWorkspace((s) => s.setDialog);
   const { showLeft, showRight, toggleLeft, toggleRight } = usePanels();
   const hasNotebooks = useWorkspace((s) => s.notebooks.some((n) => n.trashedAt === null));
+  const selectedNotebookId = useWorkspace((s) => s.selectedNotebookId);
+  const selectedItemId = useWorkspace((s) => s.selectedItemId);
 
   const cycleTheme = (): void => {
     const order = ["light", "dark", "system"] as const;
@@ -84,6 +88,29 @@ export function TopBar() {
       </div>
 
       <div role="group" aria-label="Tools" className="flex items-center gap-0.5">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Import Markdown"
+          title="Import Markdown files or folder"
+          onClick={() => setDialog({ kind: "import" })}
+        >
+          <Upload size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Export"
+          title="Export page or notebook"
+          disabled={!selectedNotebookId}
+          style={selectedNotebookId ? undefined : { opacity: 0.35 }}
+          onClick={() =>
+            selectedNotebookId &&
+            setDialog({ kind: "export", notebookId: selectedNotebookId, itemId: selectedItemId })
+          }
+        >
+          <Download size={16} aria-hidden />
+        </button>
         <button
           type="button"
           className="icon-btn"

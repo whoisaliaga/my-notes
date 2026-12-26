@@ -46,6 +46,8 @@ afterEach(async () => {
 
 const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
 function pngBlob(): Blob {
   const header = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   return new Blob([header], { type: "image/png" });
@@ -201,15 +203,22 @@ describe("importNotebookFromRepo — round trip of a notebook produced by the ap
 /* ------------------------------------------------------------------ */
 
 describe("importNotebookFromRepo — failures", () => {
-  it("rejects a repository without notebook.json (Markdown only) with a VALIDATION error", async () => {
-    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/README.md`, content: "# Notes\n", message: "md" });
-    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/page.md`, content: "# Page\n", message: "md" });
+  it("rejects a repository with neither notebook.json nor Markdown files with a VALIDATION error", async () => {
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/diagram.png`, content: PNG_BYTES, message: "img" });
     const target = freshDb();
 
     const err = await importNotebookFromRepo(importInput(target)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PkmsError);
-    expect(err).toMatchObject({ code: "VALIDATION" });
-    expect((err as PkmsError).message).toContain("Markdown");
+    expect(err).toMatchObject({ code: "VALIDATION", message: "Repository has no notebook.json or Markdown files" });
+    expect(await countsOf(target)).toEqual({ notebooks: 0, items: 0, docs: 0, assets: 0, search: 0 });
+  });
+
+  it("rejects an empty folder with the same VALIDATION error", async () => {
+    const target = freshDb();
+    await expect(importNotebookFromRepo(importInput(target))).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "Repository has no notebook.json or Markdown files",
+    });
     expect(await countsOf(target)).toEqual({ notebooks: 0, items: 0, docs: 0, assets: 0, search: 0 });
   });
 
@@ -311,5 +320,72 @@ describe("importNotebookFromRepo — schema 1 repositories", () => {
     const content = (docs.Welcome as { content?: { type?: string; attrs?: { assetId?: string } }[] })?.content ?? [];
     const image = content.find((n) => n.type === "pkmsImage");
     expect(image?.attrs?.assetId).toBe("");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Markdown-only repositories (no notebook.json)                       */
+/* ------------------------------------------------------------------ */
+
+describe("importNotebookFromRepo — Markdown-only repositories", () => {
+  it("maps folders to chapters, Markdown files to pages and images to assets, without outbox rows", async () => {
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/root-note.md`, content: "# Root note\n\nAt the root.\n", message: "md" });
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/README.md`, content: "# Linux\n\nIntro\n", message: "md" });
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/raw.md`, content: "<div>x</div>\n", message: "md" });
+    await transport.seedFile({
+      owner: OWNER,
+      repo: REPO,
+      path: `${DIR}/01 Basics/commands.md`,
+      content: "# Commands\n\nRun ls.\n\n![shot](diagram.png)\n",
+      message: "md",
+    });
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/01 Basics/diagram.png`, content: PNG_BYTES, message: "img" });
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/02 Advanced/deep/zebra.md`, content: "# Zebra\n\nzebra fact\n", message: "md" });
+    await transport.seedFile({ owner: OWNER, repo: REPO, path: `${DIR}/.git/config`, content: "[core]\n", message: "git" });
+    const target = freshDb();
+
+    const result = await importNotebookFromRepo(importInput(target));
+
+    expect(result).toEqual({
+      notebookId: expect.any(String),
+      pages: 5,
+      chapters: 3,
+      assets: 1,
+      lossy: ["raw.md: Raw HTML is not imported"],
+    });
+    const imported = await target.notebooks.get(result.notebookId);
+    expect(imported).toMatchObject({ title: DIR, sync: null, archivedAt: null, trashedAt: null });
+    expect(await treeOf(target, result.notebookId)).toEqual([
+      { kind: "chapter", title: "01 Basics", parent: null, order: 1, tags: [], favorite: false },
+      { kind: "chapter", title: "02 Advanced", parent: null, order: 2, tags: [], favorite: false },
+      { kind: "chapter", title: "deep", parent: "02 Advanced", order: 1, tags: [], favorite: false },
+      { kind: "page", title: "commands", parent: "01 Basics", order: 1, tags: [], favorite: false },
+      { kind: "page", title: "raw", parent: null, order: 3, tags: [], favorite: false },
+      { kind: "page", title: "README", parent: null, order: 4, tags: [], favorite: false },
+      { kind: "page", title: "root-note", parent: null, order: 5, tags: [], favorite: false },
+      { kind: "page", title: "zebra", parent: "deep", order: 1, tags: [], favorite: false },
+    ]);
+
+    const importedAssets = await target.assets.where("notebookId").equals(result.notebookId).toArray();
+    expect(importedAssets).toHaveLength(1);
+    const asset = importedAssets[0]!;
+    expect(asset).toMatchObject({ name: "diagram.png", mime: "image/png", size: PNG_BYTES.byteLength });
+    expect(asset.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Uint8Array(asset.data)).toEqual(PNG_BYTES);
+
+    const docs = await docsByTitle(target, result.notebookId);
+    expect(docs.commands).toEqual({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Commands" }] },
+        para("Run ls."),
+        expect.objectContaining({ type: "pkmsImage", attrs: expect.objectContaining({ assetId: asset.id }) }),
+      ],
+    });
+
+    const hits = await searchItems(target, "zebra");
+    expect(hits.map((h) => h.title)).toEqual(["zebra"]);
+
+    expect(await target.outbox.count()).toBe(0);
   });
 });

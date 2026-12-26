@@ -279,15 +279,15 @@ describe("GitHubDialog: import from repository", () => {
     expect(useWorkspace.getState().toasts.map((t) => t.message)).toContain('Imported notebook "Remote Book" (1 page)');
   });
 
-  it("shows the import error inline and keeps the dialog open when the repository has no notebook.json", async () => {
+  it("shows the import error inline and keeps the dialog open when the repository has no notebook.json or Markdown files", async () => {
     await renderConnected();
-    await transport.seedFile({ owner: "octocat", repo: "notes", path: "README.md", content: "# Notes\n", message: "md" });
+    await transport.seedFile({ owner: "octocat", repo: "notes", path: "notes.txt", content: "plain text\n", message: "txt" });
     const section = screen.getByRole("region", { name: "Import from repository" });
     fireEvent.change(within(section).getByLabelText("Repository to import"), { target: { value: "octocat/notes" } });
     fireEvent.click(within(section).getByRole("button", { name: "Import notebook" }));
 
     expect(await within(section).findByRole("alert")).toHaveTextContent(
-      "Repository has no notebook.json — Markdown-only import is not supported yet",
+      "Repository has no notebook.json or Markdown files",
     );
     expect(useWorkspace.getState().dialog).toEqual({ kind: "github" });
     expect(await repo.listNotebooks()).toHaveLength(0);

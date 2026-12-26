@@ -5,10 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { extractHeadings } from "@/domain/toc";
 import type { DocNode, Notebook } from "@/domain/types";
-import { getRepository } from "@/data/clientRepos";
 import { useSync, type AutoSyncMode, type NotebookSyncState } from "@/state/sync";
 import { useWorkspace, type InspectorTab } from "@/state/workspace";
-import { downloadBlob } from "./download";
 
 type Tab = InspectorTab;
 
@@ -420,23 +418,9 @@ export function InspectorPanel() {
                   <button
                     type="button"
                     className="rounded border border-app px-2 py-1 hover:bg-hover"
-                    onClick={() => {
-                      void (async () => {
-                        await flushSave();
-                        const { markdown, lossy } = await getRepository().renderPageMarkdown(item.id);
-                        downloadBlob(new Blob([markdown], { type: "text/markdown" }), `${item.title}.md`);
-                        useWorkspace
-                          .getState()
-                          .notify(
-                            lossy.length > 0 ? "info" : "success",
-                            lossy.length > 0
-                              ? `Markdown exported. Not representable: ${lossy.join(" ")}`
-                              : "Markdown exported",
-                          );
-                      })();
-                    }}
+                    onClick={() => setDialog({ kind: "export", notebookId: item.notebookId, itemId: item.id })}
                   >
-                    Export .md
+                    Export…
                   </button>
                 ) : null}
               </div>

@@ -44,6 +44,8 @@ export type DialogState =
   | { kind: "public-confirm"; notebookId: string }
   | { kind: "conflicts"; notebookId: string }
   | { kind: "history"; notebookId: string }
+  | { kind: "export"; notebookId: string; itemId: string | null }
+  | { kind: "import" }
   | null;
 
 export interface MoveTarget {

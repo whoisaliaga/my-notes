@@ -9,7 +9,9 @@ import { useSync } from "@/state/sync";
 import { useWorkspace } from "@/state/workspace";
 import { BackupDialog } from "./BackupDialog";
 import { ConflictDialog } from "./ConflictDialog";
+import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
+import { ImportDialog } from "./ImportDialog";
 
 export function DialogShell({
   title,
@@ -360,6 +362,8 @@ export function DialogHost() {
   if (dialog.kind === "backup") return <BackupDialog />;
   if (dialog.kind === "conflicts") return <ConflictDialog notebookId={dialog.notebookId} />;
   if (dialog.kind === "history") return <HistoryDialog notebookId={dialog.notebookId} />;
+  if (dialog.kind === "export") return <ExportDialog notebookId={dialog.notebookId} itemId={dialog.itemId} />;
+  if (dialog.kind === "import") return <ImportDialog />;
   if (dialog.kind === "public-confirm") {
     return (
       <ConfirmDialog

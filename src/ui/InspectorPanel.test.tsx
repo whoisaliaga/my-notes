@@ -96,6 +96,19 @@ afterEach(async () => {
   db.close();
 });
 
+describe("InspectorPanel: page export", () => {
+  it("Export… in the Properties tab opens the export dialog for the open page", async () => {
+    const nb = await repo.createNotebook({ title: "Local" });
+    const page = await repo.createItem({ notebookId: nb.id, kind: "page", title: "Lecture" });
+    setWorkspace([nb], nb.id);
+    useWorkspace.setState({ items: [page], selectedItemId: page.id, doc: { type: "doc", content: [] }, inspectorTab: "props" });
+    render(<InspectorPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "export", notebookId: nb.id, itemId: page.id });
+  });
+});
+
 describe("InspectorPanel: GitHub sync card", () => {
   it("shows the compact local-only badge for an unlinked notebook, with a Connect action when signed out", async () => {
     const nb = await repo.createNotebook({ title: "Local" });

@@ -394,6 +394,20 @@ body {
   table { break-inside: auto; }
 }
 
+/* Print pipeline for page PDF export (ExportDialog): only #pkms-print-root is printed. */
+#pkms-print-root { display: none; }
+@media print {
+  body > *:not(#pkms-print-root) { display: none !important; }
+  #pkms-print-root { display: block !important; }
+  #pkms-print-root .pkms-image-figure { break-inside: avoid; }
+  #pkms-print-root pre { white-space: pre-wrap; word-break: break-word; }
+  #pkms-print-root table { border-collapse: collapse; width: 100%; }
+  #pkms-print-root th, #pkms-print-root td { border: 1px solid #999; padding: 4px 6px; }
+  #pkms-print-root .pkms-print-title { font-size: 24pt; margin: 0 0 12pt; }
+  #pkms-print-root blockquote { border-left: 3px solid #999; padding-left: 10px; color: #555; }
+  #pkms-print-root .katex-display { margin: 8pt 0; }
+}
+
 /* Compact layout: side panels become overlay drawers */
 @media (max-width: 1023px) {
   .pkms-side-panel {
