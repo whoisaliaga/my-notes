@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AssetRepository } from "@/data/assets";
 import { setAssetRepositoryForTests, setRepositoryForTests } from "@/data/clientRepos";
@@ -94,5 +94,32 @@ describe("SearchDialog (command palette)", () => {
     fireEvent.click(hitButton);
     await waitFor(() => expect(useWorkspace.getState().selectedItemId).toBe(page.id));
     expect(useWorkspace.getState().searchOpen).toBe(false);
+  });
+
+  it("pre-fills the query from searchSeed once and shows its results", async () => {
+    const nb = await repo.createNotebook({ title: "Linux" });
+    await repo.createItem({ notebookId: nb.id, kind: "page", title: "Kernel notes", tags: ["linux"] });
+    useWorkspace.setState({ searchSeed: "tag:linux" });
+
+    render(<SearchDialog />);
+    const input = screen.getByLabelText("Search notes or run a command") as HTMLInputElement;
+    expect(input.value).toBe("tag:linux");
+    expect(useWorkspace.getState().searchSeed).toBeNull();
+    expect(await screen.findByRole("button", { name: /Kernel notes/ })).toBeInTheDocument();
+  });
+
+  it("shows tag chips and filtered results for tag: tokens, and hides actions meanwhile", async () => {
+    const nb = await repo.createNotebook({ title: "Linux" });
+    await repo.createItem({ notebookId: nb.id, kind: "page", title: "Kernel notes", tags: ["linux"] });
+    await repo.createItem({ notebookId: nb.id, kind: "page", title: "Cooking notes", tags: ["food"] });
+
+    render(<SearchDialog />);
+    fireEvent.change(screen.getByLabelText("Search notes or run a command"), { target: { value: "tag:linux" } });
+
+    expect(within(screen.getByLabelText("Active search filters")).getByText("tag: linux")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Kernel notes/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cooking notes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New notebook/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Actions")).not.toBeInTheDocument();
   });
 });

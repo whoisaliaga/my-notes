@@ -6,7 +6,8 @@ import { newId } from "@/domain/id";
 import { compactOrders, needsCompaction, orderForIndex, sortByOrder } from "@/domain/order";
 import { assetRepoPath, buildNotebookFiles } from "@/domain/layout";
 import { renderMarkdown } from "@/domain/markdown";
-import { countWords, normalizeForSearch, normalizeTags, plainTextFromDoc } from "@/domain/text";
+import { containsFolded, countWords, normalizeForSearch, normalizeTags, plainTextFromDoc } from "@/domain/text";
+import { hasSearchTokens, parseSearchQuery } from "@/domain/searchQuery";
 import { canMove, descendantIds, subtreeIds } from "@/domain/tree";
 import type {
   CreateItemInput,
@@ -817,8 +818,58 @@ export class PkmsRepository {
   /* Search                                                              */
   /* ------------------------------------------------------------------ */
 
+  /**
+   * Search with optional `tag:` / `notebook:` tokens (see `parseSearchQuery`). A notebook value
+   * matches a notebook id exactly, otherwise every live notebook whose title contains it.
+   */
   async search(query: string, opts: SearchOptions = {}): Promise<SearchHit[]> {
-    return searchItems(this.db, query, opts);
+    if (!hasSearchTokens(query)) return searchItems(this.db, query, opts);
+    const parsed = parseSearchQuery(query);
+    let notebookIds: string[] | undefined;
+    if (parsed.notebook !== undefined) {
+      const byId = await this.db.notebooks.get(parsed.notebook);
+      if (byId) {
+        notebookIds = [byId.id];
+      } else {
+        const all = await this.db.notebooks.toArray();
+        notebookIds = all
+          .filter((n) => n.trashedAt === null && containsFolded(n.title, parsed.notebook!))
+          .map((n) => n.id);
+        if (notebookIds.length === 0) return [];
+      }
+    }
+    return searchItems(this.db, parsed.text, { ...opts, tags: parsed.tags, notebookIds });
+  }
+
+  /**
+   * Tags across live items and live notebooks, deduped case-insensitively (most common spelling
+   * wins). `count` = number of live items and live notebooks carrying the tag.
+   */
+  async listAllTags(): Promise<{ tag: string; count: number }[]> {
+    const notebooks = await this.db.notebooks.toArray();
+    const liveNotebooks = new Set(notebooks.filter((n) => n.trashedAt === null).map((n) => n.id));
+    const carriers: string[][] = [];
+    // Tag counts reflect pages/chapters only (they are what `tag:` search returns).
+    for (const item of await this.db.items.toArray()) {
+      if (item.trashedAt === null && liveNotebooks.has(item.notebookId)) carriers.push(item.tags);
+    }
+
+    const groups = new Map<string, { count: number; spellings: Map<string, number> }>();
+    for (const tags of carriers) {
+      for (const tag of normalizeTags(tags)) {
+        const key = normalizeForSearch(tag);
+        const group = groups.get(key) ?? { count: 0, spellings: new Map<string, number>() };
+        group.count += 1;
+        group.spellings.set(tag, (group.spellings.get(tag) ?? 0) + 1);
+        groups.set(key, group);
+      }
+    }
+    return [...groups.values()]
+      .map((group) => {
+        const [tag] = [...group.spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]!;
+        return { tag, count: group.count };
+      })
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   }
 
   /* ------------------------------------------------------------------ */

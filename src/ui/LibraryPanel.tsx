@@ -19,6 +19,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { getRepository } from "@/data/clientRepos";
 import { containsFolded } from "@/domain/text";
 import { ancestorChain, childrenOf, descendantIds } from "@/domain/tree";
 import type { Item, Notebook } from "@/domain/types";
@@ -57,6 +58,8 @@ export function LibraryPanel() {
   const [filter, setFilter] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
+  const [showTags, setShowTags] = useState(false);
+  const [tagCounts, setTagCounts] = useState<{ tag: string; count: number }[]>([]);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: DropPos } | null>(null);
   const [nbDrop, setNbDrop] = useState<{ id: string; pos: "before" | "after" } | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -75,6 +78,28 @@ export function LibraryPanel() {
   const trashedItems = items.filter((i) => i.trashedAt !== null);
 
   const hasFilterableContent = Boolean(selectedNotebookId) && liveItems.length > 0;
+
+  // Tag counts refresh whenever the library changes (tags are edited through items/notebooks).
+  useEffect(() => {
+    let cancelled = false;
+    void getRepository()
+      .listAllTags()
+      .then((tags) => {
+        if (!cancelled) setTagCounts(tags);
+      })
+      .catch(() => {
+        if (!cancelled) setTagCounts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [notebooks, items]);
+
+  const openTagSearch = (tag: string): void => {
+    const term = /\s/.test(tag) ? `"${tag}"` : tag;
+    useWorkspace.getState().setSearchSeed(`tag:${term}`);
+    useWorkspace.getState().setSearchOpen(true);
+  };
 
   // Keep the active notebook and the path to the selected page expanded so the current
   // document is always visible in the tree (e.g. after Ctrl+K navigation or a reload).
@@ -775,6 +800,35 @@ export function LibraryPanel() {
             })}
           </ul>
         </section>
+
+        {tagCounts.length > 0 ? (
+          <section aria-label="Tags" className="mt-2 border-t border-app pt-2">
+            <button
+              type="button"
+              className="flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wide text-muted"
+              onClick={() => setShowTags((v) => !v)}
+              aria-expanded={showTags}
+            >
+              {showTags ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              Tags ({tagCounts.length})
+            </button>
+            {showTags ? (
+              <ul className="mt-1 flex list-none flex-wrap gap-1 px-2">
+                {tagCounts.map(({ tag, count }) => (
+                  <li key={tag}>
+                    <button
+                      type="button"
+                      className="rounded-full bg-panel-2 px-2 py-0.5 text-xs hover:bg-hover"
+                      onClick={() => openTagSearch(tag)}
+                    >
+                      #{tag} ({count})
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
         {archivedNotebooks.length > 0 || archivedItems.length > 0 ? (
           <section className="mt-3 border-t border-app pt-2">

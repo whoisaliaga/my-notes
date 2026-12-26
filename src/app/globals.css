@@ -422,3 +422,13 @@ body {
   .pkms-side-panel[data-side="right"] { right: 0; }
   .pkms-resizer { display: none; }
 }
+
+/* Find in page (ProseMirror find plugin decorations) */
+.pkms-find-match {
+  background: color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 2px;
+}
+
+.pkms-find-active {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}

@@ -3,12 +3,21 @@
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { GripVertical } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { ChevronDown, ChevronUp, GripVertical, X } from "lucide-react";
+import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { getRepository } from "@/data/clientRepos";
 import { containsFolded } from "@/domain/text";
 import type { DocNode } from "@/domain/types";
 import { buildExtensions, insertFilesAtSelection } from "@/editor/extensions";
+import {
+  EMPTY_FIND_STATE,
+  FindReplace,
+  collectDocMatches,
+  replaceAllInTransaction,
+  replaceMatchInTransaction,
+  setFindMeta,
+  type FindMatch,
+} from "@/editor/findReplace";
 import { Toolbar } from "@/editor/Toolbar";
 import { useWorkspace } from "@/state/workspace";
 
@@ -64,9 +73,17 @@ function wikiOptions(notebookId: string) {
  * Parents render it with `key={itemId}` so each page gets a fresh editor.
  */
 export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
-  const [extensions] = useState(() => buildExtensions({ notebookId, onError: reportError, wiki: wikiOptions(notebookId) }));
+  const [extensions] = useState(() => [
+    ...buildExtensions({ notebookId, onError: reportError, wiki: wikiOptions(notebookId) }),
+    FindReplace,
+  ]);
   const [initialDoc] = useState(() => useWorkspace.getState().doc);
   const [blockSpacing, setBlockSpacing] = useState("0.5rem");
+
+  const [find, setFind] = useState({ open: false, query: "", caseSensitive: false, activeIndex: 0 });
+  const [replacement, setReplacement] = useState("");
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const [, redrawOnTransaction] = useReducer((n: number) => n + 1, 0);
 
   const storedTitle = useWorkspace((s) => s.items.find((i) => i.id === itemId)?.title ?? "");
   const [title, setTitle] = useState(storedTitle);
@@ -136,6 +153,91 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
     },
   });
 
+  // Find state lives in the plugin: push it whenever the query, case mode or active match changes.
+  useEffect(() => {
+    if (!editor) return;
+    const next = find.open
+      ? { query: find.query, caseSensitive: find.caseSensitive, activeIndex: find.activeIndex }
+      : EMPTY_FIND_STATE;
+    editor.view.dispatch(setFindMeta(editor.state.tr, next));
+  }, [editor, find.open, find.query, find.caseSensitive, find.activeIndex]);
+
+  // While the bar is open, re-render on transactions so the match counter follows edits.
+  useEffect(() => {
+    if (!editor || !find.open) return;
+    const onTransaction = () => redrawOnTransaction();
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor, find.open]);
+
+  // Ctrl+F / Cmd+F opens the find bar for this page.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFind((f) => ({ ...f, open: true }));
+        setTimeout(() => {
+          findInputRef.current?.focus();
+          findInputRef.current?.select();
+        }, 0);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const matches: FindMatch[] = editor && find.open && find.query ? collectDocMatches(editor.state.doc, find.query, find.caseSensitive) : [];
+  const current = matches.length > 0 ? Math.min(find.activeIndex, matches.length - 1) : 0;
+
+  const scrollToMatch = (match: FindMatch | undefined): void => {
+    if (!editor || !match) return;
+    const tr = editor.state.tr
+      .setSelection(TextSelection.create(editor.state.doc, match.from, match.to))
+      .scrollIntoView();
+    editor.view.dispatch(tr);
+  };
+
+  const closeFind = (): void => {
+    setFind({ open: false, query: "", caseSensitive: find.caseSensitive, activeIndex: 0 });
+    editor?.commands.focus();
+  };
+
+  const step = (direction: 1 | -1): void => {
+    if (matches.length === 0) return;
+    const next = (current + direction + matches.length) % matches.length;
+    setFind((f) => ({ ...f, activeIndex: next }));
+    scrollToMatch(matches[next]);
+  };
+
+  const replaceCurrent = (): void => {
+    if (!editor || matches.length === 0) return;
+    const target = matches[current]!;
+    const tr = editor.state.tr;
+    replaceMatchInTransaction(tr, find.query, replacement, current, find.caseSensitive);
+    editor.view.dispatch(tr);
+    // Continue from the first match after the inserted replacement (or wrap).
+    const after = collectDocMatches(editor.state.doc, find.query, find.caseSensitive);
+    const index = Math.max(0, after.findIndex((m) => m.from >= target.from + replacement.length));
+    setFind((f) => ({ ...f, activeIndex: index }));
+    scrollToMatch(after[index]);
+  };
+
+  const replaceEverywhere = (): void => {
+    if (!editor || matches.length === 0) return;
+    const tr = editor.state.tr;
+    replaceAllInTransaction(tr, find.query, replacement, find.caseSensitive);
+    editor.view.dispatch(tr);
+    setFind((f) => ({ ...f, activeIndex: 0 }));
+  };
+
+  const counter = find.query ? (matches.length > 0 ? `${current + 1}/${matches.length}` : "0/0") : "";
+  const iconButton =
+    "rounded p-1 text-muted hover:bg-hover hover:text-app disabled:opacity-40";
+  const textButton = "rounded border border-app px-2 py-0.5 hover:bg-hover disabled:opacity-40";
+  const fieldClass = "min-w-0 rounded border border-app bg-transparent px-2 py-0.5 outline-none focus:border-accent";
+
   return (
     <div
       data-pkms-editor=""
@@ -146,6 +248,80 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
       {editor ? (
         <div className="pkms-no-print shrink-0 border-b border-app bg-app-translucent shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
           <Toolbar editor={editor} onBlockSpacingChange={setBlockSpacing} />
+        </div>
+      ) : null}
+
+      {editor && find.open ? (
+        <div
+          role="search"
+          aria-label="Find and replace in page"
+          className="pkms-no-print flex shrink-0 flex-wrap items-center gap-1.5 border-b border-app bg-panel px-3 py-1.5 text-xs"
+        >
+          <input
+            ref={findInputRef}
+            aria-label="Find in page"
+            placeholder="Find in page"
+            className={`${fieldClass} w-40`}
+            value={find.query}
+            onChange={(event) => {
+              const query = event.target.value;
+              setFind((f) => ({ ...f, query, activeIndex: 0 }));
+              const first = editor ? collectDocMatches(editor.state.doc, query, find.caseSensitive)[0] : undefined;
+              scrollToMatch(first);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                step(event.shiftKey ? -1 : 1);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <span aria-live="polite" className="min-w-[3rem] text-center tabular-nums text-muted">
+            {counter}
+          </span>
+          <button type="button" aria-label="Previous match" className={iconButton} disabled={matches.length === 0} onClick={() => step(-1)}>
+            <ChevronUp size={14} aria-hidden />
+          </button>
+          <button type="button" aria-label="Next match" className={iconButton} disabled={matches.length === 0} onClick={() => step(1)}>
+            <ChevronDown size={14} aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label="Match case"
+            aria-pressed={find.caseSensitive}
+            className={`${textButton} ${find.caseSensitive ? "bg-active" : ""}`}
+            onClick={() => setFind((f) => ({ ...f, caseSensitive: !f.caseSensitive, activeIndex: 0 }))}
+          >
+            Aa
+          </button>
+          <input
+            aria-label="Replace with"
+            placeholder="Replace with"
+            className={`${fieldClass} w-40`}
+            value={replacement}
+            onChange={(event) => setReplacement(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                replaceCurrent();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                closeFind();
+              }
+            }}
+          />
+          <button type="button" className={textButton} disabled={matches.length === 0} onClick={replaceCurrent}>
+            Replace
+          </button>
+          <button type="button" className={textButton} disabled={matches.length === 0} onClick={replaceEverywhere}>
+            Replace all
+          </button>
+          <button type="button" aria-label="Close find bar" className={`${iconButton} ml-auto`} onClick={closeFind}>
+            <X size={14} aria-hidden />
+          </button>
         </div>
       ) : null}
 

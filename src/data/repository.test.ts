@@ -320,6 +320,52 @@ describe("documents, autosave semantics and search", () => {
     expect((await repo.search("scheduler")).some((h) => h.itemId === pTitle.id)).toBe(true);
   });
 
+  it("filters search by tag: (AND with text), notebook: and lists tags with counts", async () => {
+    const nb = await repo.createNotebook({ title: "Linux", tags: ["Sistemas"] });
+    const other = await repo.createNotebook({ title: "Other" });
+    const kernelLinux = await repo.createItem({ notebookId: nb.id, kind: "page", title: "Kernel notes", tags: ["Linux"] });
+    const bashLinux = await repo.createItem({ notebookId: nb.id, kind: "page", title: "Bash basics", tags: ["linux", "shell"] });
+    const kernelOther = await repo.createItem({ notebookId: other.id, kind: "page", title: "Kernel review", tags: ["linux"] });
+    await repo.createItem({ notebookId: other.id, kind: "page", title: "Recipes", tags: ["food"] });
+    await repo.saveDoc(bashLinux.id, {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "kernel modules are not bash" }] }],
+    });
+
+    // tag-only: items tagged linux, case-insensitive, across notebooks
+    expect((await repo.search("tag:linux")).map((h) => h.itemId).sort()).toEqual(
+      [kernelLinux.id, bashLinux.id, kernelOther.id].sort(),
+    );
+    // tag AND text
+    expect((await repo.search("tag:linux kernel")).map((h) => h.itemId).sort()).toEqual(
+      [kernelLinux.id, bashLinux.id, kernelOther.id].sort(),
+    );
+    expect((await repo.search("tag:linux bash")).map((h) => h.itemId)).toEqual([bashLinux.id]);
+    expect((await repo.search("tag:linux tag:shell")).map((h) => h.itemId)).toEqual([bashLinux.id]);
+    // notebook: by title fragment, and by exact id
+    expect((await repo.search('notebook:"Other" kernel')).map((h) => h.itemId)).toEqual([kernelOther.id]);
+    expect((await repo.search(`notebook:${nb.id} kernel`)).map((h) => h.itemId).sort()).toEqual(
+      [kernelLinux.id, bashLinux.id].sort(),
+    );
+    expect(await repo.search("notebook:Nope")).toEqual([]);
+    // raw queries keep their old behaviour
+    expect((await repo.search("kernel", { notebookId: other.id })).map((h) => h.itemId)).toEqual([kernelOther.id]);
+
+    // Notebook-level tags are not listed: `tag:` search only returns items.
+    expect(await repo.listAllTags()).toEqual([
+      { tag: "linux", count: 3 },
+      { tag: "food", count: 1 },
+      { tag: "shell", count: 1 },
+    ]);
+
+    // trashed items and trashed notebooks drop out of the tag list and tag search
+    await repo.trashItem(kernelOther.id);
+    expect((await repo.listAllTags()).find((t) => t.tag === "linux")?.count).toBe(2);
+    await repo.trashNotebook(nb.id);
+    expect(await repo.search("tag:linux")).toEqual([]);
+    expect((await repo.listAllTags()).map((t) => t.tag)).toEqual(["food"]);
+  });
+
   it("diacritic-insensitive search", async () => {
     const nb = await repo.createNotebook({ title: "N" });
     const p = await repo.createItem({ notebookId: nb.id, kind: "page", title: "Ecuaciones" });

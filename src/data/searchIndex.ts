@@ -1,4 +1,4 @@
-import { containsFolded, makeSnippet, normalizeForSearch, tokenize } from "@/domain/text";
+import { containsFolded, makeSnippet, normalizeForSearch, normalizeTag, tokenize } from "@/domain/text";
 import type { SearchHit } from "@/domain/types";
 import type { PkmsDatabase } from "./db";
 
@@ -42,12 +42,24 @@ export async function replaceSearchRows(
 
 export interface SearchOptions {
   notebookId?: string;
+  /** Restrict to these notebook ids (combined with `notebookId` when both are set). */
+  notebookIds?: string[];
+  /** AND filter: every tag must equal one of the item's tags (case/diacritic-insensitive). */
+  tags?: string[];
   limit?: number;
+}
+
+/** Folded form used for tag equality checks. */
+function tagKey(tag: string): string {
+  return normalizeForSearch(normalizeTag(tag));
 }
 
 /**
  * Global search across titles, tags and content using the precomputed token index,
  * with diacritic/case folding and prefix matching on tokens.
+ *
+ * Browse mode: an empty text query with `tags` or `notebookIds` lists the live items that
+ * satisfy those filters (ordered by title). An empty query without filters returns nothing.
  */
 export async function searchItems(
   db: PkmsDatabase,
@@ -55,44 +67,60 @@ export async function searchItems(
   opts: SearchOptions = {},
 ): Promise<SearchHit[]> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  const tagKeys = [...new Set((opts.tags ?? []).map(tagKey).filter((k) => k.length > 0))];
+  const browse = !trimmed && (tagKeys.length > 0 || opts.notebookIds !== undefined);
+  if (!trimmed && !browse) return [];
   const tokens = tokenize(trimmed);
   const foldedQuery = normalizeForSearch(trimmed);
   const limit = opts.limit ?? 50;
+  const inScope = (notebookId: string): boolean =>
+    (!opts.notebookId || notebookId === opts.notebookId) &&
+    (!opts.notebookIds || opts.notebookIds.includes(notebookId));
+  const hasAllTags = (tags: string[]): boolean =>
+    tagKeys.every((key) => tags.some((tag) => tagKey(tag) === key));
 
-  // ---------- candidate retrieval from the token index ----------
+  // ---------- candidate retrieval ----------
   const candidateWeight = new Map<string, number>();
-  for (const token of tokens) {
-    let rows = await db.search.where("token").startsWith(token).toArray();
-    if (opts.notebookId) rows = rows.filter((r) => r.notebookId === opts.notebookId);
-    for (const row of rows) {
-      const weight = row.token === token ? 2 : 1;
-      candidateWeight.set(row.itemId, (candidateWeight.get(row.itemId) ?? 0) + weight);
-    }
-  }
-
-  // Titles/tags may match the full phrase even when tokens are single characters; also scan
-  // titles/tags cheaply if the query has no indexable tokens.
-  let candidateIds = [...candidateWeight.keys()];
-  if (candidateIds.length === 0 && foldedQuery.length > 0) {
-    const allItems = opts.notebookId
-      ? await db.items.where("notebookId").equals(opts.notebookId).toArray()
-      : await db.items.toArray();
-    candidateIds = allItems
-      .filter(
-        (it) =>
-          it.trashedAt === null &&
-          (containsFolded(it.title, foldedQuery) ||
-            it.tags.some((tag) => containsFolded(tag, foldedQuery))),
-      )
+  let candidateIds: string[] = [];
+  if (browse) {
+    candidateIds = (await db.items.toArray())
+      .filter((it) => it.trashedAt === null && inScope(it.notebookId))
       .map((it) => it.id);
+  } else {
+    for (const token of tokens) {
+      const rows = (await db.search.where("token").startsWith(token).toArray()).filter((r) =>
+        inScope(r.notebookId),
+      );
+      for (const row of rows) {
+        const weight = row.token === token ? 2 : 1;
+        candidateWeight.set(row.itemId, (candidateWeight.get(row.itemId) ?? 0) + weight);
+      }
+    }
+
+    // Titles/tags may match the full phrase even when tokens are single characters; also scan
+    // titles/tags cheaply if the query has no indexable tokens.
+    candidateIds = [...candidateWeight.keys()];
+    if (candidateIds.length === 0 && foldedQuery.length > 0) {
+      const allItems = opts.notebookId
+        ? await db.items.where("notebookId").equals(opts.notebookId).toArray()
+        : await db.items.toArray();
+      candidateIds = allItems
+        .filter(
+          (it) =>
+            it.trashedAt === null &&
+            inScope(it.notebookId) &&
+            (containsFolded(it.title, foldedQuery) ||
+              it.tags.some((tag) => containsFolded(tag, foldedQuery))),
+        )
+        .map((it) => it.id);
+    }
   }
   if (candidateIds.length === 0) return [];
 
   const items = await db.items.bulkGet(candidateIds);
   const liveItems = items.filter(
     (it): it is NonNullable<typeof it> =>
-      Boolean(it) && it!.trashedAt === null && (!opts.notebookId || it!.notebookId === opts.notebookId),
+      Boolean(it) && it!.trashedAt === null && inScope(it!.notebookId) && hasAllTags(it!.tags),
   );
   if (liveItems.length === 0) return [];
 
@@ -105,6 +133,18 @@ export async function searchItems(
   // ---------- scoring ----------
   const hits: SearchHit[] = [];
   for (const item of eligible) {
+    if (browse) {
+      hits.push({
+        itemId: item.id,
+        notebookId: item.notebookId,
+        title: item.title,
+        parentId: item.parentId,
+        snippet: tagKeys.length > 0 ? item.tags.join(", ") : "",
+        matchedIn: tagKeys.length > 0 ? ["tag"] : [],
+        score: 0,
+      });
+      continue;
+    }
     const docRow = item.kind === "page" ? await db.docs.get(item.id) : undefined;
     const plainText = docRow?.plainText ?? "";
     const matchedIn: SearchHit["matchedIn"] = [];

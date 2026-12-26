@@ -155,4 +155,26 @@ describe("LibraryPanel", () => {
     expect(await screen.findByText("Introducción")).toBeInTheDocument();
     expect(screen.getByText("Introducción").closest('[role="row"]')).toHaveAttribute("aria-current", "page");
   });
+
+  it("lists tags with counts in a collapsible Tags section; clicking one opens tag search", async () => {
+    const nb = await repo.createNotebook({ title: "Linux" });
+    await repo.createItem({ notebookId: nb.id, kind: "page", title: "Kernel", tags: ["linux"] });
+    await useWorkspace.getState().init();
+
+    render(<LibraryPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Tags \(1\)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "#linux (1)" }));
+
+    expect(useWorkspace.getState().searchSeed).toBe("tag:linux");
+    expect(useWorkspace.getState().searchOpen).toBe(true);
+  });
+
+  it("hides the Tags section when no live item or notebook has tags", async () => {
+    await repo.createNotebook({ title: "Plain" });
+    await useWorkspace.getState().init();
+
+    render(<LibraryPanel />);
+    await screen.findByText("Notebooks");
+    expect(screen.queryByRole("button", { name: /^Tags \(/ })).not.toBeInTheDocument();
+  });
 });

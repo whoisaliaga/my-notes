@@ -3,6 +3,7 @@
 import { CornerDownLeft, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getRepository } from "@/data/clientRepos";
+import { hasSearchTokens, parseSearchQuery } from "@/domain/searchQuery";
 import { normalizeForSearch } from "@/domain/text";
 import type { SearchHit } from "@/domain/types";
 import { useWorkspace } from "@/state/workspace";
@@ -24,6 +25,7 @@ export function SearchDialog() {
   const updateSettings = useWorkspace((s) => s.updateSettings);
   const setDialog = useWorkspace((s) => s.setDialog);
   const createSampleNotebook = useWorkspace((s) => s.createSampleNotebook);
+  const setSearchSeed = useWorkspace((s) => s.setSearchSeed);
 
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -32,6 +34,8 @@ export function SearchDialog() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const notebookNames = useMemo(() => new Map(notebooks.map((n) => [n.id, n.title])), [notebooks]);
+  const parsed = useMemo(() => parseSearchQuery(query), [query]);
+  const hasFilterTokens = parsed.tags.length > 0 || parsed.notebook !== undefined;
 
   /** Quick actions available from the palette (Ctrl+K), independent of note content. */
   const commands = useMemo<CommandItem[]>(() => {
@@ -91,6 +95,8 @@ export function SearchDialog() {
         run: close(() => setDialog({ kind: "backup" })),
       },
     ];
+    // `tag:` / `notebook:` tokens switch the palette to filtered search: no actions.
+    if (hasSearchTokens(query)) return [];
     const q = normalizeForSearch(query.trim());
     if (!q) return all;
     return all.filter((c) => normalizeForSearch(`${c.label} ${c.hint ?? ""}`).includes(q));
@@ -98,12 +104,15 @@ export function SearchDialog() {
 
   useEffect(() => {
     if (open) {
-      setQuery("");
+      // A seed (e.g. a tag clicked in the library) pre-fills the query once, then is consumed.
+      const seed = useWorkspace.getState().searchSeed;
+      if (seed !== null) setSearchSeed(null);
+      setQuery(seed ?? "");
       setHits([]);
       setActive(0);
       setTimeout(() => inputRef.current?.focus(), 0);
     }
-  }, [open]);
+  }, [open, setSearchSeed]);
 
   useEffect(() => {
     if (!open) return;
@@ -204,6 +213,21 @@ export function SearchDialog() {
             <X size={14} />
           </button>
         </div>
+
+        {hasFilterTokens ? (
+          <div className="flex flex-wrap gap-1 border-b border-app px-3 py-2" aria-label="Active search filters">
+            {parsed.tags.map((tag) => (
+              <span key={`tag-${tag}`} className="rounded-full bg-panel-2 px-2 py-0.5 text-[11px] text-muted">
+                tag: {tag}
+              </span>
+            ))}
+            {parsed.notebook !== undefined ? (
+              <span className="rounded-full bg-panel-2 px-2 py-0.5 text-[11px] text-muted">
+                notebook: {parsed.notebook}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="thin-scroll max-h-96 overflow-y-auto p-1.5">
           <ul className="list-none p-0" role="listbox" aria-label="Search results and commands">
