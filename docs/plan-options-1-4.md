@@ -142,20 +142,20 @@ Gaps reported when the engine landed; fix before exposing UI:
   (existing external links + wiki links); empty states; click navigates.
 - Tests: store/repo backlinks + component rendering.
 
-### 2.4 Knowledge graph (`src/ui/GraphDialog.tsx` or full-screen view) — M–L
+### 2.4 Knowledge graph (`src/domain/graph.ts`, `src/ui/GraphDialog.tsx`) — M–L — **DONE** `c26e30c`
 - Nodes = pages (optionally chapters collapsed), edges = wiki links + citations; force-directed
   layout implemented in pure TS (simple spring/repulsion iteration, ~150 lines) rendered as SVG;
   zoom/pan; node click opens page; filter by notebook/tag; cap at ~800 nodes with "showing first N";
   isolated nodes toggle. No heavy dependency.
 - Tests: layout determinism (seeded initial positions), graph data builder (edges/nodes from DB).
 
-### 2.5 Tags navigation + search filters — S
+### 2.5 Tags navigation + search filters — S — **DONE** `c26e30c`
 - Left panel section "Tags" (counts across notebooks) when tags exist; click tag → filter results
   list across notebooks.
 - Search/command palette: `tag:foo` and `notebook:bar` filters; tags clickable in results.
 - Tests: query parser + repository filter.
 
-### 2.6 Find & replace in page (`src/editor/search.ts` + toolbar button `Ctrl+F`) — M
+### 2.6 Find & replace in page (`src/editor/findReplace.ts`, Ctrl+F) — M — **DONE** `c26e30c` (matches inside single text nodes)
 - ProseMirror plugin: highlight matches (decorations), find bar (input, next/prev, match count),
   replace + replace all (transaction per match, undoable as one step group); Esc closes.
 - Tests: pure match/replace helpers + plugin transaction test on headless Editor (like
