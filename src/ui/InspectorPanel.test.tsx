@@ -187,3 +187,82 @@ describe("InspectorPanel: GitHub sync card", () => {
     expect(screen.getByRole("button", { name: "Confirm & sync" })).toBeInTheDocument();
   });
 });
+
+describe("Refs tab", () => {
+  const wikiDoc = (targetItemId: string | null, label: string) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "wikiLink", attrs: { targetItemId, label } }] }],
+  });
+
+  async function seedLinkedPages() {
+    const nb = await repo.createNotebook({ title: "Linux" });
+    const chapter = await repo.createItem({ notebookId: nb.id, kind: "chapter", title: "Kernel" });
+    const source = await repo.createItem({ notebookId: nb.id, kind: "page", parentId: chapter.id, title: "Source page" });
+    const target = await repo.createItem({ notebookId: nb.id, kind: "page", parentId: chapter.id, title: "Target page" });
+    await repo.saveDoc(source.id, wikiDoc(target.id, "Target"));
+    return { nb, chapter, source, target };
+  }
+
+  function openRefs(notebookId: string, itemId: string, items: Awaited<ReturnType<PkmsRepository["listItems"]>>): void {
+    setWorkspace([], notebookId);
+    const selected = items.find((i) => i.id === itemId);
+    useWorkspace.setState({
+      notebooks: [{ id: notebookId, title: "Linux" } as Notebook],
+      items,
+      selectedNotebookId: notebookId,
+      selectedItemId: itemId,
+      doc: selected?.kind === "page" ? { type: "doc", content: [] } : null,
+      inspectorTab: "refs",
+    });
+  }
+
+  it("lists backlinks with the source title and breadcrumb, and clicking one selects the source page", async () => {
+    const { nb, source, target } = await seedLinkedPages();
+    const items = await repo.listItems(nb.id);
+    openRefs(nb.id, target.id, items);
+    useWorkspace.setState({ doc: await repo.getDoc(target.id).then((r) => r?.doc ?? null) });
+    render(<InspectorPanel />);
+
+    expect(await screen.findByRole("button", { name: /Source page/ })).toBeInTheDocument();
+    expect(screen.getByText("Linux › Kernel")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Source page/ }));
+    await waitFor(() => expect(useWorkspace.getState().selectedItemId).toBe(source.id));
+  });
+
+  it("lists outbound wiki links and clicking one navigates to the target page", async () => {
+    const { nb, source, target } = await seedLinkedPages();
+    const items = await repo.listItems(nb.id);
+    openRefs(nb.id, source.id, items);
+    useWorkspace.setState({ doc: wikiDoc(target.id, "Target") as never });
+    render(<InspectorPanel />);
+
+    expect(await screen.findByRole("button", { name: /Target page/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Target page/ }));
+    await waitFor(() => expect(useWorkspace.getState().selectedItemId).toBe(target.id));
+  });
+
+  it("shows unresolved wiki links as not created", async () => {
+    const { nb, source } = await seedLinkedPages();
+    const items = await repo.listItems(nb.id);
+    openRefs(nb.id, source.id, items);
+    useWorkspace.setState({ doc: wikiDoc(null, "Ghost") as never });
+    render(<InspectorPanel />);
+
+    expect(await screen.findByText("[[Ghost]] (not created)")).toBeInTheDocument();
+  });
+
+  it("shows the empty states when a page has no links at all", async () => {
+    const { nb, chapter } = await seedLinkedPages();
+    const lonely = await repo.createItem({ notebookId: nb.id, kind: "page", parentId: chapter.id, title: "Lonely" });
+    const items = await repo.listItems(nb.id);
+    openRefs(nb.id, lonely.id, items);
+    useWorkspace.setState({ doc: { type: "doc", content: [] } });
+    render(<InspectorPanel />);
+
+    expect(await screen.findByText("No pages link to this page yet.")).toBeInTheDocument();
+    expect(screen.getByText("Type [[ in the editor to link another page.")).toBeInTheDocument();
+    expect(screen.getByText("No links yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/Phase 2\/4/)).not.toBeInTheDocument();
+  });
+});

@@ -2,9 +2,11 @@
 
 import { Archive, GitBranch, Cloud, History, Loader2, RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { getRepository } from "@/data/clientRepos";
+import { ancestorChain } from "@/domain/tree";
 import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { extractHeadings } from "@/domain/toc";
-import type { DocNode, Notebook } from "@/domain/types";
+import type { DocNode, Item, Notebook } from "@/domain/types";
 import { useSync, type AutoSyncMode, type NotebookSyncState } from "@/state/sync";
 import { useWorkspace, type InspectorTab } from "@/state/workspace";
 
@@ -20,6 +22,223 @@ function collectLinks(doc: DocNode): string[] {
   };
   walk(doc);
   return [...out];
+}
+
+/** Wiki link labels whose target is not set yet (`targetItemId` empty), deduplicated, in document order. */
+function collectUnresolvedWikiLinks(doc: DocNode): string[] {
+  const out = new Set<string>();
+  const walk = (node: DocNode): void => {
+    if (node.type === "wikiLink") {
+      const target = node.attrs?.targetItemId;
+      if (typeof target !== "string" || target.length === 0) {
+        const label = typeof node.attrs?.label === "string" ? node.attrs.label.trim() : "";
+        out.add(label);
+      }
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  walk(doc);
+  return [...out];
+}
+
+interface BacklinkView {
+  id: string;
+  itemId: string;
+  notebookId: string;
+  title: string;
+  crumbs: string[];
+}
+
+interface OutboundView {
+  id: string;
+  itemId: string;
+  notebookId: string;
+  title: string | null;
+}
+
+/** Resolve the pages that link to `itemId`, skipping missing or trashed sources. */
+async function loadBacklinks(itemId: string, currentNotebookId: string, currentItems: Item[]): Promise<BacklinkView[]> {
+  const repo = getRepository();
+  const rows = await repo.listBacklinks(itemId);
+  const notebookItems = new Map<string, Item[]>();
+  const out: BacklinkView[] = [];
+  for (const row of rows) {
+    const source = await repo.getItem(row.fromItemId).catch(() => null);
+    if (!source || source.trashedAt !== null) continue;
+    let pool: Item[];
+    if (source.notebookId === currentNotebookId) {
+      pool = currentItems;
+    } else {
+      let cached = notebookItems.get(source.notebookId);
+      if (!cached) {
+        cached = await repo.listItems(source.notebookId, { includeArchived: true, includeTrashed: true });
+        notebookItems.set(source.notebookId, cached);
+      }
+      pool = cached;
+    }
+    const chain = ancestorChain([...pool, source], source.id);
+    const notebookTitle = await repo
+      .getNotebook(row.notebookId)
+      .then((nb) => nb.title)
+      .catch(() => "Notebook");
+    out.push({
+      id: row.id,
+      itemId: source.id,
+      notebookId: source.notebookId,
+      title: source.title,
+      crumbs: [notebookTitle, ...chain.slice(0, -1).map((c) => c.title)],
+    });
+  }
+  return out;
+}
+
+/** Resolve the wiki targets linked from `itemId`; a missing or trashed target gets `title: null`. */
+async function loadOutbound(itemId: string): Promise<OutboundView[]> {
+  const repo = getRepository();
+  const rows = await repo.listOutbound(itemId);
+  const out: OutboundView[] = [];
+  for (const row of rows) {
+    const target = await repo.getItem(row.toItemId).catch(() => null);
+    const live = target && target.trashedAt === null ? target : null;
+    out.push({
+      id: row.id,
+      itemId: row.toItemId,
+      notebookId: live?.notebookId ?? row.notebookId,
+      title: live ? live.title : null,
+    });
+  }
+  return out;
+}
+
+function RefRowButton({ title, crumbs, onClick }: { title: string; crumbs?: string[]; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="block w-full rounded px-1.5 py-1 text-left hover:bg-hover"
+      title={crumbs ? [...crumbs, title].join(" › ") : title}
+      onClick={onClick}
+    >
+      <span className="block truncate font-medium">{title}</span>
+      {crumbs && crumbs.length > 0 ? <span className="block truncate text-[11px] text-muted">{crumbs.join(" › ")}</span> : null}
+    </button>
+  );
+}
+
+/** Refs tab: backlinks (pages linking here) plus outgoing links (wiki, unresolved wiki, external). */
+function RefsTab({ item, doc, saveStatus }: { item: Item | undefined; doc: DocNode | null; saveStatus: string }) {
+  const selectNotebook = useWorkspace((s) => s.selectNotebook);
+  const selectItem = useWorkspace((s) => s.selectItem);
+  const [backlinks, setBacklinks] = useState<{ loading: boolean; rows: BacklinkView[] }>({ loading: false, rows: [] });
+  const [outbound, setOutbound] = useState<{ loading: boolean; rows: OutboundView[] }>({ loading: false, rows: [] });
+  const itemId = item?.id ?? null;
+  const notebookId = item?.notebookId ?? null;
+
+  // Reload after each save completes so links written by saveDoc are picked up.
+  useEffect(() => {
+    if (!itemId || !notebookId) {
+      setBacklinks({ loading: false, rows: [] });
+      setOutbound({ loading: false, rows: [] });
+      return;
+    }
+    let cancelled = false;
+    setBacklinks((prev) => ({ loading: true, rows: prev.rows }));
+    setOutbound((prev) => ({ loading: true, rows: prev.rows }));
+    const currentItems = useWorkspace.getState().items;
+    void loadBacklinks(itemId, notebookId, currentItems)
+      .then((rows) => {
+        if (!cancelled) setBacklinks({ loading: false, rows });
+      })
+      .catch(() => {
+        if (!cancelled) setBacklinks({ loading: false, rows: [] });
+      });
+    void loadOutbound(itemId)
+      .then((rows) => {
+        if (!cancelled) setOutbound({ loading: false, rows });
+      })
+      .catch(() => {
+        if (!cancelled) setOutbound({ loading: false, rows: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [itemId, notebookId, saveStatus]);
+
+  const unresolved = useMemo(() => (doc ? collectUnresolvedWikiLinks(doc) : []), [doc]);
+  const externalLinks = useMemo(() => (doc ? collectLinks(doc) : []), [doc]);
+  const outboundEmpty = outbound.rows.length === 0 && unresolved.length === 0 && externalLinks.length === 0;
+
+  const navigateTo = async (targetNotebookId: string, targetItemId: string): Promise<void> => {
+    await selectNotebook(targetNotebookId);
+    await selectItem(targetItemId);
+  };
+
+  if (!item) return <p className="text-xs text-muted">Select a page to see its links.</p>;
+
+  return (
+    <div className="space-y-3 text-xs">
+      <section aria-label="Linked from">
+        <h3 className="font-medium text-muted">Linked from</h3>
+        {backlinks.loading && backlinks.rows.length === 0 ? (
+          <p className="mt-1 text-muted">Loading…</p>
+        ) : backlinks.rows.length === 0 ? (
+          <div className="mt-1 space-y-0.5 text-muted">
+            <p>No pages link to this page yet.</p>
+            <p className="text-[11px]">Type [[ in the editor to link another page.</p>
+          </div>
+        ) : (
+          <ul className="mt-1 list-none space-y-0.5 p-0">
+            {backlinks.rows.map((row) => (
+              <li key={row.id}>
+                <RefRowButton
+                  title={row.title}
+                  crumbs={row.crumbs}
+                  onClick={() => void navigateTo(row.notebookId, row.itemId)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Links in this page">
+        <h3 className="font-medium text-muted">Links in this page</h3>
+        {outboundEmpty ? <p className="mt-1 text-muted">No links yet.</p> : null}
+        {outbound.rows.length > 0 ? (
+          <ul className="mt-1 list-none space-y-0.5 p-0">
+            {outbound.rows.map((row) => (
+              <li key={row.id}>
+                {row.title === null ? (
+                  <div className="px-1.5 py-1 text-muted">Missing page</div>
+                ) : (
+                  <RefRowButton title={row.title} onClick={() => void navigateTo(row.notebookId, row.itemId)} />
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {unresolved.length > 0 ? (
+          <ul className="mt-1 list-none space-y-0.5 p-0">
+            {unresolved.map((label) => (
+              <li key={`unresolved:${label}`} className="px-1.5 py-1 text-muted">
+                [[{label}]] (not created)
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {externalLinks.length > 0 ? (
+          <ul className="mt-1 list-none space-y-1 p-0">
+            {externalLinks.map((href) => (
+              <li key={href} className="truncate">
+                <a className="text-[color:var(--accent)] underline" href={href} target="_blank" rel="noopener noreferrer">
+                  {href}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+    </div>
+  );
 }
 
 function errorText(error: unknown): string {
@@ -276,9 +495,9 @@ export function InspectorPanel() {
   const toggleFavorite = useWorkspace((s) => s.toggleFavorite);
   const setDialog = useWorkspace((s) => s.setDialog);
   const flushSave = useWorkspace((s) => s.flushSave);
+  const saveStatus = useWorkspace((s) => s.saveStatus);
 
   const headings = useMemo(() => (doc ? extractHeadings(doc) : []), [doc]);
-  const links = useMemo(() => (doc ? collectLinks(doc) : []), [doc]);
   const words = useMemo(() => (doc ? countWords(plainTextFromDoc(doc)) : 0), [doc]);
   const [tagInput, setTagInput] = useState("");
 
@@ -430,27 +649,7 @@ export function InspectorPanel() {
           )
         ) : null}
 
-        {tab === "refs" ? (
-          <div className="space-y-3 text-xs">
-            <div>
-              <h3 className="font-medium text-muted">Links in this page</h3>
-              {links.length === 0 ? (
-                <p className="mt-1 text-muted">No links yet.</p>
-              ) : (
-                <ul className="mt-1 list-none space-y-1 p-0">
-                  {links.map((href) => (
-                    <li key={href} className="truncate">
-                      <a className="text-[color:var(--accent)] underline" href={href} target="_blank" rel="noopener noreferrer">
-                        {href}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <p className="text-muted">Wiki links, backlinks and citations are part of Phase 2/4.</p>
-          </div>
-        ) : null}
+        {tab === "refs" ? <RefsTab item={item} doc={doc} saveStatus={saveStatus} /> : null}
       </div>
 
       <GitHubSyncSection notebook={notebook} itemId={item?.id ?? null} />
