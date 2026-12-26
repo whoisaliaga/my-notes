@@ -122,7 +122,7 @@ Gaps reported when the engine landed; fix before exposing UI:
 
 ## Option 2 — Knowledge links (wiki links, backlinks, graph, tags, find/replace)
 
-### 2.1 Wiki links `[[Page]]` (`src/editor/nodes/WikiLink.ts`) — M
+### 2.1 Wiki links `[[Page]]` (`src/editor/nodes/WikiLink.ts`) — M — **DONE** `c6e2b0b`
 - Inline atom node `wikiLink` attrs `{targetItemId|null, label}`; input rule/typing `[[` opens a
   suggestion popup (install `@tiptap/suggestion`) listing pages by title (fuzzy via `containsFolded`),
   Enter/click inserts link; unresolved links render muted with "Create page" tooltip.
@@ -131,13 +131,13 @@ Gaps reported when the engine landed; fix before exposing UI:
 - Parse `[[...]]` in Markdown export/import (`[label](relative.md)` out; `[[label]]` in).
 - Tests: node parse/render round-trip, suggestion filtering, markdown projection.
 
-### 2.2 Links index + Dexie v2 migration (`src/data/db.ts`, `src/data/searchIndex.ts` or `links.ts`) — S–M
+### 2.2 Links index + Dexie v2 migration (`src/data/db.ts`, `src/data/links.ts`) — S–M — **DONE** `c6e2b0b`
 - On `saveDoc`: extract outbound links (wikiLink targets + internal `#page`/`my-notes:` links +
   citation refs) → replace rows in `links`.
 - Dexie `version(2)` upgrade reindexes existing docs; test upgrade with seeded v1 fixture.
 - `listBacklinks(itemId)`, `listOutbound(itemId)` in repository; `search` can include linked titles.
 
-### 2.3 Refs tab: Backlinks & outgoing — S
+### 2.3 Refs tab: Backlinks & outgoing — S — **DONE** `7f61dd8`
 - `InspectorPanel` Refs tab: "Linked from" (page path + context snippet) and "Links in this page"
   (existing external links + wiki links); empty states; click navigates.
 - Tests: store/repo backlinks + component rendering.

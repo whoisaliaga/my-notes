@@ -10,6 +10,7 @@ notebooks  : id (pk), title, category, updatedAt, [archivedAt+trashedAt+order+fa
 items      : id (pk), notebookId, parentId, kind, updatedAt, [notebookId+parentId+order],
              [notebookId+kind], [kind+trashedAt], *tags
 docs       : itemId (pk), doc (JSON), plainText, wordCount, contentHash, revision, updatedAt
+links      : id (pk), notebookId, fromItemId, toItemId, kind, createdAt   (added in Dexie v2)
 assets     : id (pk), notebookId, mime, size, [notebookId], [hash]
 search     : id (pk: token|itemId), token, itemId
 outbox     : seq (pk auto), op, itemId, notebookId, payload, createdAt
