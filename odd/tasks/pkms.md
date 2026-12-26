@@ -70,3 +70,4 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 
 - L1 (user, original request): full request verbatim — see the feature brief in the session transcript; summary: design and build a local-first PKMS (Notion/Obsidian/GitHub inspired) for engineering, learning and academic research with 11 requirement sections, deliverables-first methodology, incremental phases, and verification-before-claiming-complete.
 - L2 (2026-12-24): Plan options 1–4 approved (`docs/plan-options-1-4.md`, commit 2e225b8); user chose to execute all sprints A→J. Sprint A done: 1.1 sync engine hardening (c1b5ad8) and 1.2 auth/keychain (4957264); 136 tests green, tsc clean, cargo release build OK.
+- L3: Sprint B done — sync store + scheduler (0f1f9ec), GitHub dialog/repo linking/sync card/public confirmation (`676b4f3`); 162 tests green, tsc clean, browser smoke of disconnected flow and missing client id alert. Real device flow requires NEXT_PUBLIC_GITHUB_CLIENT_ID.

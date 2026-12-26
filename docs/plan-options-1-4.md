@@ -55,7 +55,7 @@ Gaps reported when the engine landed; fix before exposing UI:
 - CSP: add `https://api.github.com`, `https://github.com` to `connect-src` for the desktop config
   (web config already allows them).
 
-### 1.3 GitHub settings & repo linking UI (`src/ui/GitHubDialog.tsx`, `LinkRepoDialog.tsx`) — M
+### 1.3 GitHub settings & repo linking UI (`src/ui/GitHubDialog.tsx`) — M — **DONE** `676b4f3`
 - Top bar/Tools: "GitHub…" opens dialog: disconnected state (Connect → device flow steps),
   connected state (login, Sign out), repo list (`listRepos`, filter public/private), create repo
   (`createRepo`, default **private**), select notebook link target (`owner/repo`, branch, path).
@@ -64,7 +64,7 @@ Gaps reported when the engine landed; fix before exposing UI:
   repository is public…") → `confirmPublicPublish` → retry sync. Confirmation per notebook+repo.
 - Tests: UI store actions (link/unlink/confirm), dialog validation, no token persisted.
 
-### 1.4 Sync UX (`InspectorPanel` sync card, `src/state/syncSlice.ts` or store actions) — M
+### 1.4 Sync UX (`InspectorPanel` sync card, `src/state/sync.ts`) — M — **DONE** `0f1f9ec`, `676b4f3`
 - Store actions: `syncNow(notebookId)`, `resolveConflictAction`, `confirmPublic`, auto-sync
   scheduler: modes `manual | after-save | interval` (+ reconnect via `online` event and outbox
   presence), debounce ≥ 30 s, never overlapping (in-flight guard).
