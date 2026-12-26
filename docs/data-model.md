@@ -124,7 +124,7 @@ linux-fundamentals/
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "01J...",
   "title": "Linux Fundamentals",
   "description": "Course notes",
@@ -133,6 +133,9 @@ linux-fundamentals/
   "logo": { "type": "image", "path": "assets/logo.png" },
   "cover": "assets/cover.jpg",
   "tags": ["linux"],
+  "assets": [
+    { "assetId": "01J..LOGO", "path": "assets/logo-abcdef12.png", "hash": "<sha256>" }
+  ],
   "items": [
     { "id": "01J..A", "kind": "chapter", "title": "Introducción", "order": 1, "path": "chapters/01-introduccion" },
     { "id": "01J..B", "kind": "page", "parentId": "01J..A", "title": "Apuntes", "path": "chapters/01-introduccion/apuntes", "hash": "sha256:..." }
@@ -141,6 +144,11 @@ linux-fundamentals/
 ```
 
 Each `<page>.json` is `{"schemaVersion":1,"id":...,"title":...,"tags":[],"doc":{...},"hash":"sha256:..."}`.
+
+`notebook.json` schemaVersion 2 adds the `assets` manifest (`assetId` → repo-relative `path` + `hash`);
+reading accepts v1 (no manifest, remote assets cannot be downloaded) and v2. The manifest covers every
+asset referenced by pages, logo and cover, so a second device can pull a page and its images with
+matching content-addressed ids.
 
 ## 3. Postgres schema (Phase 3/4, optional, derived)
 
@@ -154,5 +162,5 @@ becomes the authoring source; it can be rebuilt from GitHub + device.
 - Local: Dexie `version(n).upgrade(tx => …)`; each migration is idempotent and covered by a test
   that seeds a v(n-1) fixture and asserts post-state.
 - Document: `doc.schemaVersion` on page JSON; `migrateDoc()` chain applied on read.
-- Repository: `notebook.json.schemaVersion`; importer supports v1 and rejects unknown versions with
-  a clear error instead of guessing.
+- Repository: `notebook.json.schemaVersion`; importer/sync support v1 and v2 and reject unknown
+  versions with a clear error instead of guessing.

@@ -69,3 +69,4 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 ## Log
 
 - L1 (user, original request): full request verbatim — see the feature brief in the session transcript; summary: design and build a local-first PKMS (Notion/Obsidian/GitHub inspired) for engineering, learning and academic research with 11 requirement sections, deliverables-first methodology, incremental phases, and verification-before-claiming-complete.
+- L2 (2026-12-24): Plan options 1–4 approved (`docs/plan-options-1-4.md`, commit 2e225b8); user chose to execute all sprints A→J. Sprint A done: 1.1 sync engine hardening (c1b5ad8) and 1.2 auth/keychain (4957264); 136 tests green, tsc clean, cargo release build OK.

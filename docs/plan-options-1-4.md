@@ -26,7 +26,7 @@ and push to `origin` (no GitHub Actions workflows).
 
 ## Option 1 — GitHub sync UI + portability & export
 
-### 1.1 Harden the sync engine (`src/sync/`) — M
+### 1.1 Harden the sync engine (`src/sync/`) — M — **DONE** `c1b5ad8`
 Gaps reported when the engine landed; fix before exposing UI:
 - **Asset manifest**: `buildNotebookFiles` computes `assets: {assetId, path}` and writes it in
   `notebook.json` (schemaVersion 2); on pull, download remote-only assets into `db.assets`
@@ -43,7 +43,7 @@ Gaps reported when the engine landed; fix before exposing UI:
 - Tests: manifest round-trip, remote asset download, notebook conflict resolution, relink resets
   confirmation, restore-from-commit, blob fallback.
 
-### 1.2 Token storage + OAuth device flow (`src/sync/auth.ts`, `src-tauri/src/keychain.rs`) — M
+### 1.2 Token storage + OAuth device flow (`src/sync/auth.ts`, `src-tauri/src/keychain.rs`) — M — **DONE** `4957264`
 - `TokenStore` interface: `get()/set()/delete()`.
 - Desktop: Rust command using OS keyring (`keyring` crate, Secret Service on Linux) exposed as
   Tauri commands `keychain_get/set/delete`; capabilities updated (only these commands, no generic

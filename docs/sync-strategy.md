@@ -82,8 +82,14 @@ the last successful sync. Also `notebook.json` hash.
      - local trashed, remote unchanged → push deletion (delete json + md); remote changed → conflict.
 5. Push changes as individual `PUT /contents` calls grouped into one commit by using the Git Data
    API (create blob/tree/commit) where volume warrants; commit message summarises counts.
-6. Assets: push `assets/<slug>-<ext>`; already-present hash → skip. Remote asset added → download
-   into IndexedDB.
+6. Assets: push `assets/<slug>-<hash8>.<ext>`; already-present path → skip. The `assets` manifest in
+   `notebook.json` (schemaVersion 2, `assetId → path/hash`) lets a pull download remote-only assets,
+   validate magic bytes/size/hash and store them in IndexedDB under the same assetId (implemented;
+   see `syncEngine.ts`). A tampered asset aborts the sync with a VALIDATION error instead of being
+   stored. Files larger than 900 KiB are uploaded through the Git Blobs API (`putLargeFile`) with a
+   sha precondition, avoiding the Contents API 1 MB limit; concurrent changes surface as CONFLICT.
+   Fresh-device rule: a notebook that never synced and has no live items pulls the remote structure
+   instead of reporting a metadata conflict.
 7. Update `syncBase` only for files successfully pushed/pulled; store `lastCommitSha`.
 8. Return `SyncReport { pushed, pulled, conflicts, lossyReport }`; UI shows summary toast.
 
@@ -110,8 +116,11 @@ remote that changed since the tree was fetched (GitHub's sha precondition return
 ### 6. Version history & restore
 
 - History: `GET /repos/{o}/{r}/commits?path=<notebookPath>` listed in the Sync panel.
-- Restore page: fetch the `*.json` at commit sha → create a local doc revision "restored from
-  <sha7>" → push as a new commit (history is append-only).
+- Restore page (`restorePageFromCommit`): validate the 40/64-hex sha, read `notebook.json` at that
+  commit to locate the page path, fetch `<path>.json`, validate the document, save a new local
+  revision (+ outbox `doc.update`) and restore title/tags; the next sync pushes it as a new commit
+  (history stays append-only). Notebook metadata conflicts are stored as ConflictRecords with
+  `itemId: "notebook"` and resolved with keep-local / use-remote (keep-both is rejected).
 
 ### 7. Public repo guard
 
