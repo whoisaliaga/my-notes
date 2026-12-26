@@ -1,11 +1,12 @@
 "use client";
 
-import { Archive, GitBranch, Star } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Archive, GitBranch, Cloud, Loader2, RefreshCw, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { extractHeadings } from "@/domain/toc";
-import type { DocNode } from "@/domain/types";
+import type { DocNode, Notebook } from "@/domain/types";
 import { getRepository } from "@/data/clientRepos";
+import { useSync, type AutoSyncMode, type NotebookSyncState } from "@/state/sync";
 import { useWorkspace, type InspectorTab } from "@/state/workspace";
 import { downloadBlob } from "./download";
 
@@ -21,6 +22,239 @@ function collectLinks(doc: DocNode): string[] {
   };
   walk(doc);
   return [...out];
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : "Unexpected error";
+}
+
+function formatTime(ms: number): string {
+  return new Date(ms).toLocaleString();
+}
+
+function SyncStatusBadge({ state }: { state: NotebookSyncState | undefined }) {
+  const phase = state?.phase ?? "idle";
+  if (phase === "syncing") {
+    return (
+      <span className="flex items-center gap-1 text-muted">
+        <Loader2 size={12} className="animate-spin" aria-hidden /> Syncing…
+      </span>
+    );
+  }
+  if (phase === "synced") return <span className="font-medium text-[color:var(--success)]">● Synced</span>;
+  if (phase === "error") {
+    return (
+      <span className="font-medium text-[color:var(--danger)]" title={state?.error ?? undefined}>
+        Error
+      </span>
+    );
+  }
+  if (phase === "needs-public-confirmation") {
+    return <span className="font-medium text-[color:var(--warning)]">Needs public confirmation</span>;
+  }
+  if (phase === "offline-queued") return <span className="text-[color:var(--warning)]">Offline — queued</span>;
+  return <span className="text-muted">Idle</span>;
+}
+
+function reportSummary(state: NotebookSyncState | undefined): { text: string; title?: string } | null {
+  const report = state?.lastReport;
+  if (!report) return null;
+  const parts: string[] = [];
+  if (report.pushed > 0) parts.push(`↑${report.pushed}`);
+  if (report.pulled > 0) parts.push(`↓${report.pulled}`);
+  if (report.deleted > 0) parts.push(`${report.deleted} deleted`);
+  if (report.assetsPulled > 0) parts.push(`${report.assetsPulled} asset${report.assetsPulled === 1 ? "" : "s"}`);
+  if (parts.length === 0) return null;
+  const lossy = report.lossy.length;
+  return {
+    text: parts.join(" "),
+    title: lossy > 0 ? `${lossy} not fully preserved: ${report.lossy.join("; ")}` : undefined,
+  };
+}
+
+function AutoSyncControl() {
+  const mode = useSync((s) => s.autoSyncMode);
+  const intervalMinutes = useSync((s) => s.syncIntervalMinutes);
+  const notify = useWorkspace((s) => s.notify);
+  const [draft, setDraft] = useState(String(intervalMinutes));
+
+  useEffect(() => {
+    setDraft(String(intervalMinutes));
+  }, [intervalMinutes]);
+
+  const apply = async (nextMode: AutoSyncMode, minutes?: number): Promise<void> => {
+    try {
+      await useSync.getState().setAutoSync(nextMode, minutes);
+    } catch (err) {
+      notify("error", `Could not save auto-sync: ${errorText(err)}`);
+    }
+  };
+
+  const commitInterval = (): void => {
+    const next = Number(draft);
+    if (!Number.isInteger(next) || next < 1 || next > 1440) {
+      notify("error", "Sync interval must be a whole number of minutes between 1 and 1440");
+      setDraft(String(intervalMinutes));
+      return;
+    }
+    if (next !== intervalMinutes) void apply("interval", next);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      <label className="flex items-center gap-1 text-muted" htmlFor="insp-autosync">
+        Auto-sync
+      </label>
+      <select
+        id="insp-autosync"
+        className="rounded border border-app bg-app px-1 py-0.5 text-[11px]"
+        value={mode}
+        onChange={(e) => void apply(e.target.value as AutoSyncMode)}
+      >
+        <option value="manual">Manual</option>
+        <option value="after-save">After save</option>
+        <option value="interval">Every N minutes</option>
+      </select>
+      {mode === "interval" ? (
+        <>
+          <input
+            id="insp-interval"
+            aria-label="Interval in minutes"
+            type="number"
+            min={1}
+            max={1440}
+            step={1}
+            className="w-16 rounded border border-app bg-app px-1 py-0.5 text-[11px]"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitInterval}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitInterval();
+            }}
+          />
+          <span className="text-muted">min</span>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** GitHub sync card (docs/plan-options-1-4.md §1.4). Notebook-scoped status; the store owns the work. */
+function GitHubSyncSection({ notebook, itemId }: { notebook: Notebook | undefined; itemId: string | null }) {
+  const notebookId = notebook?.id ?? null;
+  const link = notebook?.sync ?? null;
+  const isLinked = link !== null;
+  const token = useSync((s) => s.token);
+  const state = useSync((s) => (notebookId ? s.byNotebook[notebookId] : undefined));
+  const setDialog = useWorkspace((s) => s.setDialog);
+
+  useEffect(() => {
+    if (!notebookId || !isLinked) return;
+    void useSync.getState().refreshNotebookState(notebookId);
+  }, [notebookId, isLinked, itemId]);
+
+  const syncing = state?.phase === "syncing";
+  const report = reportSummary(state);
+  const lastSynced = state?.lastSyncedAt ?? link?.lastSyncedAt ?? null;
+  const pending = state?.pendingOutbox ?? 0;
+  const conflicts = state?.conflictCount ?? 0;
+
+  return (
+    <section aria-label="GitHub sync status" className="border-t border-app p-3 text-xs">
+      {link ? (
+        <div className="space-y-1.5">
+          <h3 className="flex items-center gap-1.5 font-semibold">
+            <GitBranch size={13} aria-hidden /> GitHub sync
+          </h3>
+          <div className="truncate text-muted" title={`${link.owner}/${link.repo} · ${link.branch} · ${link.path}`}>
+            {link.owner}/{link.repo} · {link.branch}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <SyncStatusBadge state={state} />
+            {state?.phase === "error" && state.error ? (
+              <span className="min-w-0 truncate text-muted">{state.error}</span>
+            ) : null}
+            {state?.phase === "needs-public-confirmation" ? (
+              <button
+                type="button"
+                className="rounded border border-app px-1.5 py-0.5 hover:bg-hover"
+                onClick={() => notebookId && void useSync.getState().confirmPublicAndSync(notebookId)}
+              >
+                Confirm &amp; sync
+              </button>
+            ) : null}
+          </div>
+          <div className="text-muted">Last synced: {lastSynced ? formatTime(lastSynced) : "never"}</div>
+          {pending > 0 ? <div className="text-muted">{pending} queued changes</div> : null}
+          {conflicts > 0 ? (
+            <div>
+              <span
+                className="inline-block rounded-full border border-app px-1.5 py-px text-[color:var(--warning)]"
+                title="Conflicts need manual resolution, which is not available in this version yet."
+              >
+                {conflicts} {conflicts === 1 ? "conflict" : "conflicts"}
+              </span>
+            </div>
+          ) : null}
+          {report ? (
+            <div className="text-muted" title={report.title}>
+              Last run: {report.text}
+            </div>
+          ) : null}
+          <div className="flex items-center gap-1.5 pt-1">
+            <button
+              type="button"
+              className="btn-primary rounded px-2 py-1 text-[11px] font-medium disabled:opacity-50"
+              disabled={syncing || !token}
+              title={token ? "Sync this notebook now" : "Connect GitHub first"}
+              onClick={() => notebookId && void useSync.getState().syncNow(notebookId)}
+            >
+              Sync now
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="GitHub settings"
+              title="GitHub settings…"
+              onClick={() => setDialog({ kind: "github" })}
+            >
+              <Cloud size={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Refresh status"
+              title="Refresh status"
+              onClick={() => notebookId && void useSync.getState().refreshNotebookState(notebookId)}
+            >
+              <RefreshCw size={14} aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-app bg-panel-2 px-2 py-0.5 text-[11px] text-muted"
+            title="Not linked to GitHub. Everything is stored on this device and works offline."
+          >
+            <GitBranch size={12} aria-hidden /> Offline · Local only
+          </span>
+          {notebook ? (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                className="rounded border border-app px-2 py-1 hover:bg-hover"
+                onClick={() => setDialog({ kind: "github" })}
+              >
+                {token ? "Link repository…" : "Connect GitHub…"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      )}
+      <AutoSyncControl />
+    </section>
+  );
 }
 
 export function InspectorPanel() {
@@ -225,31 +459,7 @@ export function InspectorPanel() {
         ) : null}
       </div>
 
-      <section aria-label="GitHub sync status" className="border-t border-app p-3 text-xs">
-        {notebook?.sync ? (
-          <>
-            <h3 className="flex items-center gap-1.5 font-semibold">
-              <GitBranch size={13} /> GitHub sync
-            </h3>
-            <div className="mt-1 space-y-1 text-muted">
-              <div className="truncate">
-                {notebook.sync.owner}/{notebook.sync.repo} · {notebook.sync.branch}
-              </div>
-              <div>
-                Last sync:{" "}
-                {notebook.sync.lastSyncedAt ? new Date(notebook.sync.lastSyncedAt).toLocaleString() : "never"}
-              </div>
-            </div>
-          </>
-        ) : (
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-app bg-panel-2 px-2 py-0.5 text-[11px] text-muted"
-            title="Not linked to GitHub. Everything is stored on this device and works offline."
-          >
-            <GitBranch size={12} aria-hidden /> Offline · Local only
-          </span>
-        )}
-      </section>
+      <GitHubSyncSection notebook={notebook} itemId={item?.id ?? null} />
     </div>
   );
 }

@@ -117,7 +117,7 @@ beforeEach(() => {
     sleep: async () => undefined,
   });
   setSyncTimersForTests(null);
-  useWorkspace.setState({ toasts: [] });
+  useWorkspace.setState({ toasts: [], dialog: null });
   resetSyncStore();
 });
 
@@ -216,6 +216,7 @@ describe("useSync: syncNow", () => {
     expect(useSync.getState().byNotebook[notebookId]?.phase).toBe("needs-public-confirmation");
     expect(transport.commitCount(OWNER, REPO)).toBe(commitsBefore);
     expect(useWorkspace.getState().toasts.some((t) => t.message.includes("This repository is public"))).toBe(true);
+    expect(useWorkspace.getState().dialog).toEqual({ kind: "public-confirm", notebookId });
 
     await useSync.getState().confirmPublicAndSync(notebookId);
     expect(useSync.getState().byNotebook[notebookId]?.phase).toBe("synced");
@@ -355,5 +356,6 @@ describe("useSync: scheduling", () => {
     window.dispatchEvent(new Event("online"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(syncSpy).not.toHaveBeenCalled();
+
   });
 });

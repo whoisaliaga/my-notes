@@ -3,6 +3,7 @@
 import {
   DatabaseBackup,
   Focus,
+  Cloud,
   LayoutTemplate,
   Monitor,
   Moon,
@@ -83,6 +84,15 @@ export function TopBar() {
       </div>
 
       <div role="group" aria-label="Tools" className="flex items-center gap-0.5">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="GitHub sync"
+          title="GitHub sync"
+          onClick={() => setDialog({ kind: "github" })}
+        >
+          <Cloud size={16} aria-hidden />
+        </button>
         <button
           type="button"
           className="icon-btn"

@@ -330,6 +330,8 @@ export const useSync = create<SyncState>((set, get) => ({
         });
         if (report.needsPublicConfirmation) {
           patchNotebook(notebookId, { phase: "needs-public-confirmation", error: null });
+          // Ask the user explicitly before publishing content to a public repository.
+          useWorkspace.getState().setDialog({ kind: "public-confirm", notebookId });
           notify("info", "This repository is public — confirm before publishing");
         } else {
           const previous = get().byNotebook[notebookId] ?? emptyNotebookState();

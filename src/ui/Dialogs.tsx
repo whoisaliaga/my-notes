@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { getRepository } from "@/data/clientRepos";
 import { childrenOf } from "@/domain/tree";
 import type { Item } from "@/domain/types";
+import { useSync } from "@/state/sync";
 import { useWorkspace } from "@/state/workspace";
 import { BackupDialog } from "./BackupDialog";
 
-function DialogShell({
+export function DialogShell({
   title,
   onClose,
   children,
@@ -353,5 +354,16 @@ export function DialogHost() {
   if (dialog.kind === "move") return <MoveDialog itemId={dialog.itemId} />;
   if (dialog.kind === "templates") return <TemplatesDialog />;
   if (dialog.kind === "backup") return <BackupDialog />;
+  if (dialog.kind === "public-confirm") {
+    return (
+      <ConfirmDialog
+        title="Publish to a public repository?"
+        message="The GitHub repository linked to this notebook is public. Its pages and assets will be visible to everyone once published."
+        confirmLabel="Publish to public repository"
+        onConfirm={() => useSync.getState().confirmPublicAndSync(dialog.notebookId)}
+        onClose={() => setDialog(null)}
+      />
+    );
+  }
   return null;
 }

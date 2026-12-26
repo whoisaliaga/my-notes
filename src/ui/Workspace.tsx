@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSync } from "@/state/sync";
 import { useWorkspace } from "@/state/workspace";
 import { CenterPane } from "./CenterPane";
 import { DialogHost } from "./Dialogs";
+import { GitHubDialog } from "./GitHubDialog";
 import { InspectorPanel } from "./InspectorPanel";
 import { LibraryPanel } from "./LibraryPanel";
 import { NotebookDialog } from "./NotebookDialog";
@@ -85,6 +87,23 @@ export function Workspace() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  // Sync: hydrate the token and auto-sync settings, then start the scheduler (interval + online).
+  // setAutoSync restarts the interval itself, so settings changes need no effect here.
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    void useSync
+      .getState()
+      .hydrate()
+      .then(() => {
+        if (!cancelled) cleanup = useSync.getState().startScheduler();
+      });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, []);
 
   useEffect(() => {
     const mql = window.matchMedia("(prefers-color-scheme: dark)");
@@ -184,6 +203,7 @@ export function Workspace() {
 
       <DialogHost />
       {dialog?.kind === "notebook" ? <NotebookDialog notebookId={dialog.notebookId} /> : null}
+      {dialog?.kind === "github" ? <GitHubDialog /> : null}
       <SearchDialog />
       <Toasts />
     </div>
