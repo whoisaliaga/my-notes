@@ -101,7 +101,35 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
   const childrenOf = (parentId: string | null): Item[] =>
     sortByOrder(live.filter((it) => (it.parentId ?? null) === parentId));
 
+  // Pass 1: assign every live page its deterministic path (same traversal order as pass 2),
+  // so wiki links can resolve to pages that come later in the export.
   const usedPagePaths = new Set<string>();
+  const assignPagePath = (page: Item, dir: string): void => {
+    const base = `${dir}/${slugify(page.title, "page")}`;
+    let path = base;
+    let n = 2;
+    while (usedPagePaths.has(path)) {
+      path = `${base}-${n}`;
+      n += 1;
+    }
+    usedPagePaths.add(path);
+    pagePaths[page.id] = path;
+  };
+  const planChapter = (chapter: Item, dir: string): void => {
+    const kids = childrenOf(chapter.id);
+    const subChapters = kids.filter((k) => k.kind === "chapter");
+    const pages = kids.filter((k) => k.kind === "page");
+    subChapters.forEach((sub, i) => planChapter(sub, `${dir}/${chapterPrefix(i)}-${slugify(sub.title, "chapter")}`));
+    for (const page of pages) assignPagePath(page, dir);
+  };
+  const rootChapterItems = childrenOf(null).filter((it) => it.kind === "chapter");
+  rootChapterItems.forEach((chapter, i) => planChapter(chapter, `chapters/${chapterPrefix(i)}-${slugify(chapter.title, "chapter")}`));
+  for (const page of childrenOf(null).filter((it) => it.kind === "page")) assignPagePath(page, "pages");
+
+  const resolveWikiLink = (targetItemId: string | null, _label: string): string | undefined => {
+    const path = targetItemId ? pagePaths[targetItemId] : undefined;
+    return path ? `${path}.md` : undefined;
+  };
 
   const assetResolver = (assetId: string): string | undefined => {
     const existing = assetPaths.get(assetId);
@@ -114,16 +142,9 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
     return path;
   };
 
+  // Pass 2: build files; paths were fixed in pass 1.
   const processPage = (page: Item, dir: string): void => {
-    const base = `${dir}/${slugify(page.title, "page")}`;
-    let path = base;
-    let n = 2;
-    while (usedPagePaths.has(path)) {
-      path = `${base}-${n}`;
-      n += 1;
-    }
-    usedPagePaths.add(path);
-    pagePaths[page.id] = path;
+    const path = pagePaths[page.id] as string;
 
     const record = docs(page.id);
     const doc: DocNode = record?.doc ?? { type: "doc", content: [] };
@@ -149,7 +170,7 @@ export function buildNotebookFiles(input: BuildNotebookFilesInput): NotebookFile
     discovered.sort();
     for (const aid of discovered) assetResolver(aid);
 
-    const md = renderMarkdown(doc, { resolveAsset: assetResolver });
+    const md = renderMarkdown(doc, { resolveAsset: assetResolver, resolveWikiLink });
     for (const note of md.lossy) lossy.add(note);
     files.push({ path: `${path}.md`, text: md.markdown });
 

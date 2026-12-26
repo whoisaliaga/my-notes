@@ -85,6 +85,7 @@ export const ALLOWED_DOC_NODES = new Set([
   "inlineMath",
   "blockMath",
   "mermaid",
+  "wikiLink",
 ]);
 
 export const ALLOWED_MARKS = new Set([

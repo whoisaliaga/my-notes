@@ -16,6 +16,9 @@ type Mark = NonNullable<DocNode["marks"]>[number];
 
 export const RAW_HTML_NOTE = "Raw HTML is not imported";
 
+/** Obsidian-style wiki link: `[[label]]` or `[[target|label]]` (no brackets or newlines inside). */
+const WIKI_LINK_RE = /\[\[([^[\]\n]+)\]\]/g;
+
 const ENTITIES: Record<string, string> = {
   "&amp;": "&",
   "&lt;": "<",
@@ -43,6 +46,27 @@ export function markdownToDoc(markdown: string, opts: MarkdownImportOptions = {}
     return [marks.length > 0 ? { type: "text", text: decoded, marks: [...marks] } : { type: "text", text: decoded }];
   };
 
+  /**
+   * Plain text with `[[label]]` / `[[target|label]]` split out as wikiLink nodes (target resolution
+   * happens later, by title). Only leaf text tokens use this; code spans stay literal.
+   */
+  const textWithWikiLinks = (text: string, marks: Mark[] = []): DocNode[] => {
+    const out: DocNode[] = [];
+    let last = 0;
+    for (const match of text.matchAll(WIKI_LINK_RE)) {
+      const raw = decodeEntities(match[1] ?? "");
+      const label = (raw.includes("|") ? raw.slice(raw.indexOf("|") + 1) : raw).trim();
+      if (!label) continue;
+      const index = match.index ?? 0;
+      if (index > last) out.push(...textNodes(text.slice(last, index), marks));
+      out.push({ type: "wikiLink", attrs: { targetItemId: null, label } });
+      last = index + match[0].length;
+    }
+    if (last === 0) return textNodes(text, marks);
+    if (last < text.length) out.push(...textNodes(text.slice(last), marks));
+    return out;
+  };
+
   const inline = (tokens: Token[] | undefined, marks: Mark[]): DocNode[] => {
     const out: DocNode[] = [];
     for (const token of tokens ?? []) {
@@ -50,7 +74,7 @@ export function markdownToDoc(markdown: string, opts: MarkdownImportOptions = {}
         case "text": {
           const t = token as Tokens.Text;
           if (t.tokens?.length) out.push(...inline(t.tokens, marks));
-          else out.push(...textNodes(t.text, marks));
+          else out.push(...textWithWikiLinks(t.text, marks));
           break;
         }
         case "escape":
@@ -190,7 +214,7 @@ export function markdownToDoc(markdown: string, opts: MarkdownImportOptions = {}
         case "text": {
           // Tight list items carry their inline content as block-level "text" tokens.
           const t = token as Tokens.Text;
-          const content = t.tokens?.length ? inline(t.tokens, []) : textNodes(t.text);
+          const content = t.tokens?.length ? inline(t.tokens, []) : textWithWikiLinks(t.text);
           out.push(...paragraphFrom(content));
           break;
         }

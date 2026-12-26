@@ -3,6 +3,11 @@ import type { DocNode } from "./types";
 export interface MarkdownOptions {
   /** Resolve a local assetId to a repo-relative path (e.g. "assets/filesystem.png"). */
   resolveAsset?: (assetId: string) => string | undefined;
+  /**
+   * Resolve a wiki link target to a repo-relative Markdown path. When it returns undefined the link
+   * is kept as `[[label]]` text.
+   */
+  resolveWikiLink?: (targetItemId: string | null, label: string) => string | undefined;
 }
 
 export interface MarkdownResult {
@@ -74,6 +79,13 @@ export function renderMarkdown(doc: DocNode, opts: MarkdownOptions = {}): Markdo
       }
       case "hardBreak":
         return "  \n";
+      case "wikiLink": {
+        const label = String(node.attrs?.label ?? "");
+        const target = typeof node.attrs?.targetItemId === "string" ? node.attrs.targetItemId : null;
+        const path = opts.resolveWikiLink?.(target, label);
+        if (path) return `[${escapeInline(label)}](${path})`;
+        return `[[${label.replace(/\]\]/g, "]\\]")}]]`;
+      }
       case "mathInline":
       case "inlineMath": {
         const latex = String(node.attrs?.latex ?? "");

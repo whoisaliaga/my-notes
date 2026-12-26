@@ -188,3 +188,38 @@ describe("markdownToDoc", () => {
     expect(result.lossy).toEqual([]);
   });
 });
+
+/** Labels of every wikiLink node in document order. */
+function wikiLabels(node: DocNode): string[] {
+  const out: string[] = [];
+  const walk = (n: DocNode): void => {
+    if (n.type === "wikiLink") out.push(String(n.attrs?.label));
+    for (const child of n.content ?? []) walk(child);
+  };
+  walk(node);
+  return out;
+}
+
+describe("wiki links [[...]] on import", () => {
+  it("maps [[label]] to a wikiLink node between the surrounding text", () => {
+    const d = doc("See [[Docker Basics]] now");
+    expect(wikiLabels(d)).toEqual(["Docker Basics"]);
+    const para = d.content?.[0];
+    expect(para?.content?.map((n) => n.type)).toEqual(["text", "wikiLink", "text"]);
+    expect(para?.content?.[1]).toEqual({ type: "wikiLink", attrs: { targetItemId: null, label: "Docker Basics" } });
+    expect(para?.content?.[0]?.text).toBe("See ");
+    expect(para?.content?.[2]?.text).toBe(" now");
+  });
+
+  it("uses the alias of [[target|alias]] as the label", () => {
+    expect(wikiLabels(doc("See [[Docker Basics]] and [[Advanced|alias]]"))).toEqual(["Docker Basics", "alias"]);
+  });
+
+  it("ignores empty brackets and keeps code spans literal", () => {
+    expect(wikiLabels(doc("[[ ]] and `[[code]]`"))).toEqual([]);
+  });
+
+  it("produces a document that passes validateDoc", () => {
+    expect(() => validateDoc(doc("A [[Page]] and [[Other|x]]."))).not.toThrow();
+  });
+});

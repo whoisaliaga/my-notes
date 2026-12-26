@@ -479,3 +479,36 @@ describe("sync link changes", () => {
     expect((await repo.setNotebookSync(nb.id, { ...link, publicPublishConfirmed: true })).sync?.publicPublishConfirmed).toBe(false);
   });
 });
+
+describe("markdown export resolves wiki links to page paths", () => {
+  it("renders a wikiLink as a relative markdown link when the target page is in the notebook", async () => {
+    const nb = await repo.createNotebook({ title: "Net" });
+    const ch = await repo.createItem({ notebookId: nb.id, kind: "chapter", title: "Cap" });
+    const pageA = await repo.createItem({ notebookId: nb.id, parentId: ch.id, kind: "page", title: "Origen" });
+    const pageB = await repo.createItem({ notebookId: nb.id, parentId: ch.id, kind: "page", title: "Docker" });
+    await repo.saveDoc(pageA.id, {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "wikiLink", attrs: { targetItemId: pageB.id, label: "Docker" } }],
+        },
+      ],
+    });
+    const { markdown } = await repo.renderPageMarkdown(pageA.id);
+    expect(markdown).toContain("[Docker](chapters/01-cap/docker.md)");
+  });
+
+  it("keeps [[label]] when the wiki target is unresolved", async () => {
+    const nb = await repo.createNotebook({ title: "Net" });
+    const page = await repo.createItem({ notebookId: nb.id, kind: "page", title: "Suelta" });
+    await repo.saveDoc(page.id, {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "wikiLink", attrs: { targetItemId: null, label: "Fantasma" } }] },
+      ],
+    });
+    const { markdown } = await repo.renderPageMarkdown(page.id);
+    expect(markdown).toContain("[[Fantasma]]");
+  });
+});

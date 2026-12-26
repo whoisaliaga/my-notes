@@ -193,3 +193,20 @@ describe("renderDocHtml", () => {
     expect(() => validateDoc(raw)).toThrow("Unsupported block/node type: unknownThing");
   });
 });
+
+describe("renderDocHtml — wiki links", () => {
+  it("renders a wiki link label as a span carrying the target id", () => {
+    const { html } = renderDocHtml({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "wikiLink", attrs: { label: "Docker <Basics>", targetItemId: "pg-7" } }],
+        },
+      ],
+    });
+    expect(html).toContain('class="pkms-wikilink"');
+    expect(html).toContain('data-target-id="pg-7"');
+    expect(html).toContain("Docker &lt;Basics&gt;");
+  });
+});

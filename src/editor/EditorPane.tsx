@@ -5,6 +5,8 @@ import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { GripVertical } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
+import { getRepository } from "@/data/clientRepos";
+import { containsFolded } from "@/domain/text";
 import type { DocNode } from "@/domain/types";
 import { buildExtensions, insertFilesAtSelection } from "@/editor/extensions";
 import { Toolbar } from "@/editor/Toolbar";
@@ -23,13 +25,46 @@ function reportError(message: string): void {
   useWorkspace.getState().notify("error", message);
 }
 
+/** Open a page, switching notebook first when needed (`notebookId` may be "" for id-only links). */
+async function openPage(itemId: string, notebookId: string): Promise<void> {
+  const targetNotebook = notebookId || (await getRepository().getItem(itemId)).notebookId;
+  if (useWorkspace.getState().selectedNotebookId !== targetNotebook) {
+    await useWorkspace.getState().selectNotebook(targetNotebook);
+  }
+  await useWorkspace.getState().selectItem(itemId);
+}
+
+/** Wiki link callbacks for pages of `notebookId`; pages of the current notebook are suggested first. */
+function wikiOptions(notebookId: string) {
+  return {
+    resolveTarget: (label: string) => getRepository().resolveWikiTargetByTitle(label, notebookId),
+    listTargets: async (query: string) => {
+      const all = await getRepository().listWikiTargets();
+      return all
+        .filter((t) => containsFolded(t.title, query))
+        .sort((a, b) => Number(b.notebookId === notebookId) - Number(a.notebookId === notebookId))
+        .slice(0, 12)
+        .map((t) => ({ itemId: t.itemId, title: t.title, notebookId: t.notebookId }));
+    },
+    onNavigate: ({ itemId, notebookId: target }: { itemId: string; notebookId: string }) => {
+      openPage(itemId, target).catch((error: unknown) =>
+        reportError(error instanceof Error ? error.message : "Could not open the linked page"),
+      );
+    },
+    onCreatePage: async (label: string) => {
+      const item = await useWorkspace.getState().createItem({ notebookId, kind: "page", title: label });
+      return { itemId: item.id, notebookId: item.notebookId };
+    },
+  };
+}
+
 /**
  * Block editor for one page: a pinned single-row toolbar at the top of the editor panel and a
  * scrollable, max-measure column holding the page title and the ProseMirror document.
  * Parents render it with `key={itemId}` so each page gets a fresh editor.
  */
 export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
-  const [extensions] = useState(() => buildExtensions({ notebookId, onError: reportError }));
+  const [extensions] = useState(() => buildExtensions({ notebookId, onError: reportError, wiki: wikiOptions(notebookId) }));
   const [initialDoc] = useState(() => useWorkspace.getState().doc);
   const [blockSpacing, setBlockSpacing] = useState("0.5rem");
 

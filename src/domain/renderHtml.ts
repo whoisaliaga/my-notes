@@ -186,6 +186,11 @@ export function renderDocHtml(doc: DocNode, opts: RenderHtmlOptions = {}): Rende
       case "mathInline":
       case "inlineMath":
         return `<span class="pkms-math-inline">${mathHtml(str(node.attrs?.latex), false)}</span>`;
+      case "wikiLink": {
+        const label = escapeHtml(str(node.attrs?.label) || "Untitled page");
+        const target = str(node.attrs?.targetItemId);
+        return `<span class="pkms-wikilink"${target ? ` data-target-id="${escapeHtml(target)}"` : ""}>${label}</span>`;
+      }
       case "footnoteRef":
         return `<sup class="pkms-footnote-ref">${Math.round(num(node.attrs?.id))}</sup>`;
       case "image":

@@ -411,3 +411,63 @@ describe("sample notebook (onboarding)", () => {
     expect(pages).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("wiki links [[Page]] (domain)", () => {
+  const wiki = (targetItemId: string | null, label: string): DocNode => ({ type: "wikiLink", attrs: { targetItemId, label } });
+  const para = (...content: DocNode[]): DocNode => ({ type: "doc", content: [{ type: "paragraph", content }] });
+  const text = (value: string): DocNode => ({ type: "text", text: value });
+
+  it("validateDoc accepts wikiLink nodes", () => {
+    expect(() => validateDoc(para(text("See "), wiki("pg1", "Docker")))).not.toThrow();
+  });
+
+  it("plainTextFromDoc includes the wiki link label", () => {
+    expect(plainTextFromDoc(para(text("See "), wiki("pg1", "Docker"), text(".")))).toBe("See Docker.");
+  });
+
+  it("projects a resolved wiki link to a relative Markdown link", () => {
+    const { markdown } = renderMarkdown(para(text("See "), wiki("pg1", "Docker")), {
+      resolveWikiLink: (target, label) => (target === "pg1" && label === "Docker" ? "pages/docker.md" : undefined),
+    });
+    expect(markdown).toBe("See [Docker](pages/docker.md)\n");
+  });
+
+  it("keeps [[label]] when there is no resolver or the target is unresolved", () => {
+    expect(renderMarkdown(para(wiki("pg1", "Docker"))).markdown).toBe("[[Docker]]\n");
+    expect(renderMarkdown(para(wiki(null, "Docker")), { resolveWikiLink: () => undefined }).markdown).toBe("[[Docker]]\n");
+  });
+
+  it("escapes a closing ]] inside the label so it cannot end the link early", () => {
+    expect(renderMarkdown(para(wiki(null, "a]]b"))).markdown).toBe("[[a]\\]b]]\n");
+  });
+
+  it("layout resolves wiki links across pages regardless of page order", () => {
+    const notebook = {
+      id: "nb1", title: "N", description: "", category: null, color: "#2563eb", coverAssetId: null,
+      logo: { type: "icon", name: "book-open" }, tags: [], favorite: false, archivedAt: null, trashedAt: null,
+      createdAt: 0, updatedAt: 0, order: 0, sync: null,
+    } as Notebook;
+    const pageDoc = (content: DocNode[]): PageDocRecord => ({
+      itemId: "", doc: { type: "doc", content: [{ type: "paragraph", content }] },
+      plainText: "", wordCount: 0, contentHash: "h", revision: 1, updatedAt: 0,
+    });
+    const docs: Record<string, PageDocRecord> = {
+      pgA: { ...pageDoc([wiki("pgB", "Beta"), wiki("pgGhost", "Ghost")]), itemId: "pgA" },
+      pgB: { ...pageDoc([wiki("pgA", "Alpha")]), itemId: "pgB" },
+    };
+    const files = buildNotebookFiles({
+      notebook,
+      items: [
+        item({ id: "pgA", notebookId: "nb1", title: "Alpha", order: 1 }),
+        item({ id: "pgB", notebookId: "nb1", title: "Beta", order: 2 }),
+        item({ id: "pgGhost", notebookId: "nb1", title: "Ghost", order: 3, trashedAt: 5 }),
+      ],
+      docs: (id) => docs[id],
+      assets: () => undefined,
+    });
+    const md = (path: string) => files.files.find((f) => f.path === path)?.text ?? "";
+    expect(files.pagePaths).toEqual({ pgA: "pages/alpha", pgB: "pages/beta" });
+    expect(md("pages/alpha.md")).toBe("[Beta](pages/beta.md)[[Ghost]]\n");
+    expect(md("pages/beta.md")).toBe("[Alpha](pages/alpha.md)\n");
+  });
+});

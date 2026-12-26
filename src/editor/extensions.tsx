@@ -28,6 +28,8 @@ import { Indent } from "@/editor/nodes/Indent";
 import { FileAttachment } from "@/editor/nodes/FileAttachment";
 import { Mermaid } from "@/editor/nodes/Mermaid";
 import { PkmsImage } from "@/editor/nodes/PkmsImage";
+import { WikiLink, type WikiLinkOptions } from "@/editor/nodes/WikiLink";
+import { WikiSuggestion, type WikiSuggestionItem } from "@/editor/wikiSuggestion";
 
 const lowlight = createLowlight(common);
 
@@ -133,6 +135,12 @@ function editMath(ref: EditorRef, kind: "inline" | "block", node: PMNode, pos: n
 export interface BuildExtensionsOptions {
   notebookId: string;
   onError: (message: string) => void;
+  /** Wiki link callbacks (resolution, navigation, page creation) and the `[[` suggestion source. */
+  wiki?: WikiLinkOptions & {
+    listTargets?: (query: string) => Promise<WikiSuggestionItem[]>;
+    /** Defaults to true when `listTargets` is given. */
+    suggestionsEnabled?: boolean;
+  };
 }
 
 /** Full Tiptap v3 extension set for the PKMS block editor. */
@@ -190,6 +198,14 @@ export function buildExtensions(opts: BuildExtensionsOptions): Extensions {
       onClick: (node, pos) => editMath(editorRef, "block", node, pos),
     }),
     BlockMove,
+    WikiLink.configure({
+      resolveTarget: opts.wiki?.resolveTarget,
+      onNavigate: opts.wiki?.onNavigate,
+      onCreatePage: opts.wiki?.onCreatePage,
+    }),
+    ...(opts.wiki?.listTargets && opts.wiki.suggestionsEnabled !== false
+      ? [WikiSuggestion.configure({ listTargets: opts.wiki.listTargets })]
+      : []),
     BindEditor,
   ];
 }

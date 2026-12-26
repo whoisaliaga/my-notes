@@ -6,7 +6,7 @@ import { newId } from "@/domain/id";
 import { compactOrders, needsCompaction, orderForIndex, sortByOrder } from "@/domain/order";
 import { assetRepoPath, buildNotebookFiles } from "@/domain/layout";
 import { renderMarkdown } from "@/domain/markdown";
-import { countWords, normalizeTags, plainTextFromDoc } from "@/domain/text";
+import { countWords, normalizeForSearch, normalizeTags, plainTextFromDoc } from "@/domain/text";
 import { canMove, descendantIds, subtreeIds } from "@/domain/tree";
 import type {
   CreateItemInput,
@@ -33,6 +33,13 @@ import {
 import type { PkmsDatabase } from "./db";
 import { getDb } from "./db";
 import { replaceSearchRows, searchItems, type SearchOptions } from "./searchIndex";
+import {
+  listBacklinks as listBacklinkRows,
+  listOutbound as listOutboundRows,
+  removeLinkRows,
+  replaceLinkRows,
+  type LinkRow,
+} from "./links";
 import type { SearchHit } from "@/domain/types";
 
 export const EMPTY_DOC: DocNode = { type: "doc", content: [{ type: "paragraph" }] };
@@ -202,7 +209,7 @@ export class PkmsRepository {
   async purgeNotebook(id: string): Promise<void> {
     await this.db.transaction(
       "rw",
-      [this.db.notebooks, this.db.items, this.db.docs, this.db.search, this.db.assets, this.db.outbox, this.db.conflicts, this.db.syncState],
+      [this.db.notebooks, this.db.items, this.db.docs, this.db.search, this.db.assets, this.db.outbox, this.db.conflicts, this.db.syncState, this.db.links],
       async () => {
         const nb = await this.db.notebooks.get(id);
         if (!nb) throw new PkmsError("NOT_FOUND", "Notebook not found");
@@ -210,6 +217,8 @@ export class PkmsRepository {
         const ids = items.map((i) => i.id);
         await this.db.docs.bulkDelete(ids);
         await this.db.search.where("notebookId").equals(id).delete();
+        await removeLinkRows(this.db, ids);
+        await this.db.links.where("notebookId").equals(id).delete();
         await this.db.items.bulkDelete(ids);
         await this.db.assets.where("notebookId").equals(id).delete();
         await this.db.outbox.where("notebookId").equals(id).delete();
@@ -223,7 +232,7 @@ export class PkmsRepository {
   async duplicateNotebook(id: string): Promise<Notebook> {
     return this.db.transaction(
       "rw",
-      [this.db.notebooks, this.db.items, this.db.docs, this.db.search, this.db.assets, this.db.outbox],
+      [this.db.notebooks, this.db.items, this.db.docs, this.db.search, this.db.assets, this.db.outbox, this.db.links],
       async () => {
         const source = await this.db.notebooks.get(id);
         if (!source) throw new PkmsError("NOT_FOUND", "Notebook not found");
@@ -271,7 +280,7 @@ export class PkmsRepository {
           if (it.kind === "page") {
             const docRow = await this.db.docs.get(it.id);
             if (docRow) {
-              const remapped = remapAssetIds(docRow.doc, assetMap);
+              const remapped = remapWikiTargets(remapAssetIds(docRow.doc, assetMap), idMap);
               const plainText = plainTextFromDoc(remapped);
               const record: PageDocRecord = {
                 itemId: newItemId,
@@ -284,6 +293,7 @@ export class PkmsRepository {
               };
               await this.db.docs.put(record);
               await replaceSearchRows(this.db, newItemId, copy.id, newItem.title, newItem.tags, plainText);
+              await replaceLinkRows(this.db, newItem, remapped);
             }
           }
         }
@@ -427,7 +437,7 @@ export class PkmsRepository {
     id: string,
     target: { notebookId?: string; parentId: string | null; index: number },
   ): Promise<Item> {
-    return this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.notebooks], async () => {
+    return this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.notebooks, this.db.links], async () => {
       const item = await this.db.items.get(id);
       if (!item) throw new PkmsError("NOT_FOUND", "Item not found");
       const targetNotebook = target.notebookId ?? item.notebookId;
@@ -474,6 +484,7 @@ export class PkmsRepository {
       // Cross-notebook move: descendants follow and their search rows are re-notebooked.
       if (targetNotebook !== item.notebookId) {
         const descendants = descendantIds(sourceItems, id);
+        await this.db.links.where("fromItemId").anyOf([id, ...descendants]).modify({ notebookId: targetNotebook });
         for (const did of descendants) {
           const child = await this.db.items.get(did);
           if (!child) continue;
@@ -511,7 +522,7 @@ export class PkmsRepository {
   async duplicateItem(id: string): Promise<Item> {
     return this.db.transaction(
       "rw",
-      [this.db.items, this.db.docs, this.db.search, this.db.outbox],
+      [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.links],
       async () => {
         const root = await this.db.items.get(id);
         if (!root) throw new PkmsError("NOT_FOUND", "Item not found");
@@ -545,16 +556,18 @@ export class PkmsRepository {
           if (src.kind === "page") {
             const docRow = await this.db.docs.get(src.id);
             if (docRow) {
+              const remapped = remapWikiTargets(docRow.doc, idMap);
               await this.db.docs.put({
                 itemId: newItem.id,
-                doc: docRow.doc,
+                doc: remapped,
                 plainText: docRow.plainText,
                 wordCount: docRow.wordCount,
-                contentHash: docRow.contentHash,
+                contentHash: await Dexie.waitFor(contentHashOf(remapped)),
                 revision: 1,
                 updatedAt: now,
               });
               await replaceSearchRows(this.db, newItem.id, newItem.notebookId, newItem.title, newItem.tags, docRow.plainText);
+              await replaceLinkRows(this.db, newItem, remapped);
             }
           }
         }
@@ -623,7 +636,7 @@ export class PkmsRepository {
   }
 
   async purgeItem(id: string): Promise<void> {
-    await this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.conflicts], async () => {
+    await this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.conflicts, this.db.links], async () => {
       const root = await this.db.items.get(id);
       if (!root) throw new PkmsError("NOT_FOUND", "Item not found");
       const all = await this.db.items.where("notebookId").equals(root.notebookId).toArray();
@@ -632,6 +645,7 @@ export class PkmsRepository {
       await this.db.search.where("itemId").anyOf(ids).delete();
       await this.db.items.bulkDelete(ids);
       await this.db.conflicts.where("itemId").anyOf(ids).delete();
+      await removeLinkRows(this.db, ids);
       const outboxRows = await this.db.outbox.where("notebookId").equals(root.notebookId).toArray();
       const toDelete = outboxRows.filter((e) => e.itemId !== null && ids.includes(e.itemId)).map((e) => e.seq);
       await this.db.outbox.bulkDelete(toDelete.filter((s): s is number => typeof s === "number"));
@@ -652,7 +666,7 @@ export class PkmsRepository {
     const validDoc = validateDoc(doc);
     const plainText = plainTextFromDoc(validDoc);
     const contentHash = await contentHashOf(validDoc);
-    return this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox], async () => {
+    return this.db.transaction("rw", [this.db.items, this.db.docs, this.db.search, this.db.outbox, this.db.links], async () => {
       const item = await this.db.items.get(itemId);
       if (!item) throw new PkmsError("NOT_FOUND", "Page not found");
       if (item.kind !== "page") throw new PkmsError("FORBIDDEN_OPERATION", "Only pages store documents");
@@ -674,9 +688,62 @@ export class PkmsRepository {
       };
       await this.db.docs.put(record);
       await replaceSearchRows(this.db, itemId, item.notebookId, item.title, item.tags, plainText);
+      await replaceLinkRows(this.db, item, validDoc, now);
       await this.appendOutbox("doc.update", item.notebookId, itemId, { contentHash, revision: record.revision });
       return record;
     });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Wiki links (links index, docs/plan-options-1-4.md §2.2)            */
+  /* ------------------------------------------------------------------ */
+
+  /** Pages linking to `itemId`; links from trashed pages are hidden. */
+  async listBacklinks(itemId: string): Promise<LinkRow[]> {
+    const rows = await listBacklinkRows(this.db, itemId);
+    const sources = await this.db.items.bulkGet(rows.map((r) => r.fromItemId));
+    const live = new Set(sources.flatMap((s) => (s && s.trashedAt === null ? [s.id] : [])));
+    return rows.filter((r) => live.has(r.fromItemId));
+  }
+
+  /** Links leaving `itemId`. */
+  async listOutbound(itemId: string): Promise<LinkRow[]> {
+    return listOutboundRows(this.db, itemId);
+  }
+
+  /** Live pages (not trashed, notebook not trashed) usable as wiki link targets, sorted by title. */
+  async listWikiTargets(
+    opts: { notebookId?: string } = {},
+  ): Promise<{ itemId: string; title: string; notebookId: string; parentId: string | null }[]> {
+    const trashedNotebooks = new Set(
+      (await this.db.notebooks.toArray()).filter((n) => n.trashedAt !== null).map((n) => n.id),
+    );
+    const pages = await this.db.items.where("kind").equals("page").toArray();
+    return pages
+      .filter(
+        (it) =>
+          it.trashedAt === null &&
+          !trashedNotebooks.has(it.notebookId) &&
+          (!opts.notebookId || it.notebookId === opts.notebookId),
+      )
+      .map((it) => ({ itemId: it.id, title: it.title, notebookId: it.notebookId, parentId: it.parentId }))
+      .sort((a, b) => a.title.localeCompare(b.title) || a.itemId.localeCompare(b.itemId));
+  }
+
+  /**
+   * Resolve `[[title]]` to a page. Matching is case- and diacritic-insensitive on the whole title
+   * (no fuzzy fallback, so a link never silently rebinds to a different page). Pages in
+   * `notebookId` win over identical titles elsewhere.
+   */
+  async resolveWikiTargetByTitle(
+    title: string,
+    notebookId?: string,
+  ): Promise<{ itemId: string; title: string; notebookId: string } | null> {
+    const key = wikiTitleKey(title);
+    if (!key) return null;
+    const matches = (await this.listWikiTargets()).filter((t) => wikiTitleKey(t.title) === key);
+    const best = matches.find((t) => notebookId !== undefined && t.notebookId === notebookId) ?? matches[0];
+    return best ? { itemId: best.itemId, title: best.title, notebookId: best.notebookId } : null;
   }
 
   /* ------------------------------------------------------------------ */
@@ -707,7 +774,26 @@ export class PkmsRepository {
       const asset = await this.db.assets.get(aid);
       if (asset) assetPaths.set(aid, assetRepoPath(asset));
     }
-    const rendered = renderMarkdown(doc, { resolveAsset });
+    // Wiki links resolve to the repository-relative Markdown path of the target page.
+    const notebook = await this.getNotebook(item.notebookId);
+    const items = await this.db.items.where("notebookId").equals(item.notebookId).toArray();
+    const docs = await this.db.docs.toArray();
+    const docMap = new Map(docs.map((d) => [d.itemId, d]));
+    const assets = await this.db.assets.where("notebookId").equals(item.notebookId).toArray();
+    const assetMap = new Map(assets.map((a) => [a.id, a]));
+    const layout = buildNotebookFiles({
+      notebook,
+      items,
+      docs: (id) => docMap.get(id),
+      assets: (id) => assetMap.get(id),
+    });
+    const rendered = renderMarkdown(doc, {
+      resolveAsset,
+      resolveWikiLink: (target, label) => {
+        const path = target ? layout.pagePaths[target] : undefined;
+        return path ? `${path}.md` : undefined;
+      },
+    });
     return { markdown: rendered.markdown, lossy: rendered.lossy };
   }
 
@@ -806,4 +892,26 @@ export function remapAssetIds(doc: DocNode, map: Map<string, string>): DocNode {
     };
   };
   return walk(doc);
+}
+
+/** Deep-copy a doc pointing wiki links at remapped item ids; targets outside `map` are kept. */
+export function remapWikiTargets(doc: DocNode, map: Map<string, string>): DocNode {
+  const walk = (node: DocNode): DocNode => {
+    const target = node.attrs?.targetItemId;
+    const attrs =
+      node.type === "wikiLink" && typeof target === "string" && map.has(target)
+        ? { ...node.attrs, targetItemId: map.get(target) }
+        : node.attrs;
+    return {
+      ...node,
+      ...(attrs ? { attrs } : {}),
+      ...(node.content ? { content: node.content.map(walk) } : {}),
+    };
+  };
+  return walk(doc);
+}
+
+/** Case- and diacritic-insensitive key for wiki link title matching. */
+function wikiTitleKey(title: string): string {
+  return normalizeForSearch(title).replace(/\s+/g, " ").trim();
 }

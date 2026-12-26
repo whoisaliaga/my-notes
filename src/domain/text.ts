@@ -61,6 +61,11 @@ export function plainTextFromDoc(doc: DocNode): string {
       if (node.text) chunks.push(node.text);
       return;
     }
+    if (node.type === "wikiLink") {
+      const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+      if (label) chunks.push(label);
+      return;
+    }
     const isBlock = [
       "paragraph",
       "heading",

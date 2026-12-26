@@ -9,6 +9,7 @@ import type {
   PageDocRecord,
   Template,
 } from "@/domain/types";
+import { extractLinksFromDoc, linkRowId, type LinkRow } from "./links";
 
 export interface SearchRow {
   /** `${token}|${itemId}` */
@@ -42,6 +43,7 @@ export class PkmsDatabase extends Dexie {
   settings!: Table<SettingRow, string>;
   templates!: Table<Template, string>;
   syncState!: Table<SyncStateRow, string>;
+  links!: Table<LinkRow, string>;
 
   constructor(name = "pkms") {
     super(name);
@@ -59,6 +61,36 @@ export class PkmsDatabase extends Dexie {
       templates: "id, updatedAt",
       syncState: "notebookId",
     });
+    // v2 — wiki links index (docs/plan-options-1-4.md §2.2). Existing v1 data is reindexed in place.
+    this.version(2)
+      .stores({
+        links: "id, notebookId, fromItemId, toItemId, kind",
+      })
+      .upgrade(async (tx) => {
+        const items = await tx.table("items").toArray();
+        const itemById = new Map<string, { id: string; notebookId: string }>(
+          items.map((it: { id: string; notebookId: string }) => [it.id, it]),
+        );
+        const docs = await tx.table("docs").toArray();
+        const now = Date.now();
+        const rows: LinkRow[] = [];
+        for (const record of docs as { itemId: string; doc: Parameters<typeof extractLinksFromDoc>[0] }[]) {
+          const item = itemById.get(record.itemId);
+          if (!item) continue;
+          for (const link of extractLinksFromDoc(record.doc)) {
+            rows.push({
+              id: linkRowId(item.id, link.toItemId, "wiki"),
+              notebookId: item.notebookId,
+              fromItemId: item.id,
+              toItemId: link.toItemId,
+              kind: "wiki",
+              label: link.label,
+              createdAt: now,
+            });
+          }
+        }
+        if (rows.length > 0) await tx.table("links").bulkPut(rows);
+      });
   }
 }
 

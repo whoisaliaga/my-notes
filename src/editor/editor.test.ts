@@ -1,5 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { plainTextFromDoc } from "@/domain/text";
+import type { DocNode } from "@/domain/types";
 import { validateDoc } from "@/domain/validation";
 import { buildExtensions } from "./extensions";
 
@@ -146,5 +148,52 @@ describe("editor schema (Tiptap extensions)", () => {
     const table = json.content?.find((n) => n.type === "table");
     expect(table?.content?.length).toBe(2);
     expect(table?.content?.[0]?.content?.length).toBe(3);
+  });
+});
+
+describe("wiki links in the editor", () => {
+  const firstWikiLink = (json: unknown) => {
+    const para = (json as { content?: { content?: { type: string; attrs?: Record<string, unknown> }[] }[] }).content?.[0];
+    return para?.content?.find((n) => n.type === "wikiLink");
+  };
+
+  it("registers wikiLink as an inline atom node", () => {
+    const ed = makeEditor();
+    expect(ed.schema.nodes.wikiLink?.isInline).toBe(true);
+    expect(ed.schema.nodes.wikiLink?.isAtom).toBe(true);
+  });
+
+  it("insertWikiLink stores the target and label and the document stays valid", () => {
+    const ed = makeEditor();
+    ed.commands.insertWikiLink({ label: "Docker", targetItemId: "pg-1" });
+    const json = ed.getJSON();
+    expect(firstWikiLink(json)?.attrs).toEqual({ targetItemId: "pg-1", label: "Docker" });
+    expect(() => validateDoc(json)).not.toThrow();
+    expect(plainTextFromDoc(json as DocNode)).toContain("Docker");
+  });
+
+  it("an unresolved insert keeps targetItemId null", () => {
+    const ed = makeEditor();
+    ed.commands.insertWikiLink({ label: "Later" });
+    expect(firstWikiLink(ed.getJSON())?.attrs).toEqual({ targetItemId: null, label: "Later" });
+  });
+
+  it("renders the stored HTML shape", () => {
+    const ed = makeEditor();
+    ed.commands.insertWikiLink({ label: "Docker", targetItemId: "pg-1" });
+    const html = ed.getHTML();
+    expect(html).toContain("data-wikilink");
+    expect(html).toContain('data-target-id="pg-1"');
+    expect(html).toContain('data-label="Docker"');
+    expect(html).toContain(">Docker</span>");
+  });
+
+  it("round-trips a wikiLink node parsed from stored JSON", () => {
+    const doc = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "See " }, { type: "wikiLink", attrs: { targetItemId: "pg-2", label: "Beta" } }] }],
+    };
+    const ed = makeEditor(doc);
+    expect(firstWikiLink(ed.getJSON())?.attrs).toEqual({ targetItemId: "pg-2", label: "Beta" });
   });
 });
