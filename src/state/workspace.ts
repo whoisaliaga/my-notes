@@ -40,6 +40,8 @@ export type DialogState =
   | { kind: "move"; itemId: string }
   | { kind: "templates" }
   | { kind: "backup" }
+  | { kind: "github" }
+  | { kind: "public-confirm"; notebookId: string }
   | null;
 
 export interface MoveTarget {
@@ -114,6 +116,17 @@ interface WorkspaceState {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 export const AUTOSAVE_DELAY_MS = 800;
+
+/**
+ * Lets the sync store debounce an auto-sync after a save. Imported lazily to avoid a static
+ * workspace <-> sync cycle; the sync store decides whether the notebook is linked and the mode is on.
+ */
+function scheduleSyncAfterSave(notebookId: string | null): void {
+  if (!notebookId) return;
+  void import("./sync")
+    .then(({ useSync }) => useSync.getState().scheduleAfterSave(notebookId))
+    .catch(() => undefined);
+}
 
 function errorMessage(error: unknown): string {
   if (isPkmsError(error)) return `${error.message} [${error.code}]`;
@@ -428,12 +441,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   async saveNow() {
-    const { selectedItemId, doc, saveStatus } = get();
+    const { selectedItemId, selectedNotebookId, doc, saveStatus } = get();
     if (!selectedItemId || !doc) return;
     if (saveStatus === "saved" || saveStatus === "saving") return;
     set({ saveStatus: "saving", saveError: null });
     try {
       await getRepository().saveDoc(selectedItemId, doc);
+      scheduleSyncAfterSave(selectedNotebookId);
       // The page may have changed while saving; only mark saved if it is still the same one.
       if (get().selectedItemId === selectedItemId) set({ saveStatus: "saved" });
     } catch (error) {
