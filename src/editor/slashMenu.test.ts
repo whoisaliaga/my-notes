@@ -481,3 +481,25 @@ describe("slash suggestion activation", () => {
     expect(menu?.querySelectorAll('[role="option"]').length).toBe(3);
   });
 });
+
+describe("slash menu undo/redo", () => {
+  it("undo reverts the slash command and restores the typed text", () => {
+    const ed = makeEditor({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto" }] }] });
+    const popup: Popup = createSlashPopup();
+    const command = (item: SlashCommand) => {
+      ed.chain().deleteRange({ from: 1, to: 4 }).run();
+      item.run(ed);
+    };
+    popup.onStart(popupProps(ed, { items: filterSlashCommands("h1"), command }));
+    ed.view.dispatch(ed.state.tr.insertText("/h1", 1));
+    popup.onUpdate(popupProps(ed, { items: filterSlashCommands("h1"), command }));
+    expect(pressKey(popup, ed, "Enter")).toBe(true);
+    popup.onExit();
+    expect(ed.getJSON().content?.[0]?.type).toBe("heading");
+    ed.commands.undo();
+    expect(ed.getJSON().content?.[0]?.type).toBe("paragraph");
+    // ProseMirror history groups adjacent transactions (typing + command within the history delay),
+    // so undo restores the document as it was before the typed slash command.
+    expect((ed.getJSON().content?.[0]?.content?.[0] as { text?: string } | undefined)?.text).toBe("Texto");
+  });
+});
