@@ -27,7 +27,7 @@ Design deliverables first (see [`docs/`](docs)) and implementation by phases (se
 | Automated E2E, accessibility, security and performance suites | pending (planned RW-01.3; Playwright/axe not installed) | `docs/research-workspace/TESTING_STRATEGY.md` |
 | PDF viewer/annotations, academic references (citations), AI, local file vault/file explorer, Google Drive sync, Windows/macOS/mobile builds | **not implemented** (planned RW-02..RW-11) | `docs/research-workspace/DEVELOPMENT_ROADMAP.md` |
 
-As of RW-01.1 the automated suite has 33 test files and 388 passing tests (`pnpm test`).
+As of RW-01.1 the automated suite has 33 test files and 389 passing tests (`pnpm test`).
 Untested runtime behaviour is reported as NOT VERIFIED, not as done.
 
 ## Stack (and justified deviations from the brief)
