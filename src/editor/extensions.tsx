@@ -30,6 +30,7 @@ import { Mermaid } from "@/editor/nodes/Mermaid";
 import { ToggleBlock } from "@/editor/nodes/ToggleBlock";
 import { PkmsImage } from "@/editor/nodes/PkmsImage";
 import { WikiLink, type WikiLinkOptions } from "@/editor/nodes/WikiLink";
+import { SlashMenu } from "@/editor/slashMenu";
 import { WikiSuggestion, type WikiSuggestionItem } from "@/editor/wikiSuggestion";
 
 const lowlight = createLowlight(common);
@@ -208,6 +209,7 @@ export function buildExtensions(opts: BuildExtensionsOptions): Extensions {
     ...(opts.wiki?.listTargets && opts.wiki.suggestionsEnabled !== false
       ? [WikiSuggestion.configure({ listTargets: opts.wiki.listTargets })]
       : []),
+    SlashMenu,
     BindEditor,
   ];
 }

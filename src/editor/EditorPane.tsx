@@ -18,6 +18,7 @@ import {
   setFindMeta,
   type FindMatch,
 } from "@/editor/findReplace";
+import { EditorBubbleMenu, TableToolbar } from "@/editor/InlineMenus";
 import { Toolbar } from "@/editor/Toolbar";
 import { useWorkspace } from "@/state/workspace";
 
@@ -248,6 +249,7 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
       {editor ? (
         <div className="pkms-no-print shrink-0 border-b border-app bg-app-translucent shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
           <Toolbar editor={editor} onBlockSpacingChange={setBlockSpacing} />
+          <TableToolbar editor={editor} />
         </div>
       ) : null}
 
@@ -349,6 +351,7 @@ export function EditorPane({ itemId, notebookId }: EditorPaneProps) {
                 <GripVertical size={16} aria-hidden />
               </DragHandle>
             ) : null}
+            {editor ? <EditorBubbleMenu editor={editor} /> : null}
             <EditorContent editor={editor} className="pkms-editor" />
           </div>
         </div>
