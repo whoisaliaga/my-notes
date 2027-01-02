@@ -3,10 +3,10 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import type { EditorState } from "@tiptap/pm/state";
-import { TextSelection } from "@tiptap/pm/state";
+import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { Code, Highlighter, Italic, Link as LinkIcon, Strikethrough, Underline } from "lucide-react";
-import type { ReactNode } from "react";
+import { useCallback, useRef, type FocusEvent, type ReactNode } from "react";
 
 /* ------------------------------- bubble menu ------------------------------ */
 
@@ -114,6 +114,43 @@ export function shouldShowBubbleMenu(editor: Editor, state: EditorState): boolea
   return !editor.isActive("codeBlock");
 }
 
+export const BUBBLE_MENU_PLUGIN_KEY = new PluginKey("editorBubbleMenu");
+
+/** True when the bubble menu element contains the focused element (keyboard navigation inside the menu). */
+export function isElementFocusWithin(element: HTMLElement | null, active: Element | null): boolean {
+  return !!element && !!active && element.contains(active);
+}
+
+/**
+ * E-01: visibility combines the selection rules with focus located either in the editor or inside
+ * the bubble menu itself. Previously requiring only `view.hasFocus()` hid the menu when keyboard
+ * focus moved from the editor into the menu.
+ */
+export function isBubbleMenuVisible(
+  editor: Editor,
+  state: EditorState,
+  focus: { editorFocused: boolean; menuFocused: boolean },
+): boolean {
+  if (!focus.editorFocused && !focus.menuFocused) return false;
+  return shouldShowBubbleMenu(editor, state);
+}
+
+/**
+ * When focus leaves the bubble menu it hides only if the new focus target is neither the menu itself
+ * nor the editor. Returning to the editor keeps the menu available for the current selection.
+ */
+export function shouldHideBubbleMenuOnBlur(
+  relatedTarget: Node | null,
+  menu: HTMLElement | null,
+  editorDom: HTMLElement | null,
+): boolean {
+  if (relatedTarget) {
+    if (menu?.contains(relatedTarget)) return false;
+    if (editorDom?.contains(relatedTarget)) return false;
+  }
+  return true;
+}
+
 const BUBBLE_ICONS: Record<BubbleActionId, ReactNode> = {
   bold: <span aria-hidden className="text-sm font-bold">B</span>,
   italic: <Italic size={15} aria-hidden />,
@@ -130,17 +167,42 @@ function itemsEqual(a: BubbleMenuItem[], b: BubbleMenuItem[] | null): boolean {
 
 /** Floating formatting strip shown above a non-empty text selection. */
 export function EditorBubbleMenu({ editor }: { editor: Editor }) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const items = useEditorState({
     editor,
     selector: ({ editor: ed }) => bubbleMenuItems(ed),
     equalityFn: itemsEqual,
   });
 
+  const handleShouldShow = useCallback(
+    ({ editor: ed, state, view }: { editor: Editor; state: EditorState; view: EditorView }) =>
+      isBubbleMenuVisible(ed, state, {
+        editorFocused: view.hasFocus(),
+        menuFocused: isElementFocusWithin(menuRef.current, document.activeElement),
+      }),
+    [],
+  );
+
+  const handleMenuBlur = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      if (editor.isDestroyed) return;
+      const related = (event.relatedTarget as Node | null) ?? null;
+      if (!shouldHideBubbleMenuOnBlur(related, menuRef.current, editor.view.dom)) return;
+      editor.view.dispatch(editor.state.tr.setMeta(BUBBLE_MENU_PLUGIN_KEY, "hide"));
+    },
+    [editor],
+  );
+
   return (
     <BubbleMenu
+      ref={menuRef}
       editor={editor}
+      pluginKey={BUBBLE_MENU_PLUGIN_KEY}
       options={{ placement: "top", offset: 8 }}
-      shouldShow={({ editor: ed, state, view }) => view.hasFocus() && shouldShowBubbleMenu(ed, state)}
+      shouldShow={handleShouldShow}
+      onBlur={handleMenuBlur}
+      role="toolbar"
+      aria-label="Text formatting"
       className="flex items-center gap-0.5 rounded-lg border border-app bg-panel p-1 shadow-pop"
     >
       {items.map((item) => {

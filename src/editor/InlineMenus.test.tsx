@@ -1,13 +1,18 @@
 import { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildExtensions } from "./extensions";
 import {
+  EditorBubbleMenu,
   TABLE_ACTIONS,
   bubbleMenuItems,
   canRunTableAction,
   disabledTableActions,
+  isBubbleMenuVisible,
+  isElementFocusWithin,
   runTableAction,
+  shouldHideBubbleMenuOnBlur,
   shouldShowBubbleMenu,
   type TableAction,
 } from "./InlineMenus";
@@ -156,5 +161,87 @@ describe("table strip", () => {
   it("runTableAction returns false for a command that does not apply", () => {
     const ed = makeEditor();
     expect(runTableAction(ed, "deleteTable")).toBe(false);
+  });
+});
+
+describe("bubble menu focus (E-01)", () => {
+  it("stays visible while focus is inside the menu even if the editor is not focused", () => {
+    const ed = makeEditor(boldDoc);
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1, 4)));
+    expect(isBubbleMenuVisible(ed, ed.state, { editorFocused: false, menuFocused: true })).toBe(true);
+    expect(isBubbleMenuVisible(ed, ed.state, { editorFocused: true, menuFocused: false })).toBe(true);
+  });
+
+  it("hides when neither the editor nor the menu has focus", () => {
+    const ed = makeEditor(boldDoc);
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1, 4)));
+    expect(isBubbleMenuVisible(ed, ed.state, { editorFocused: false, menuFocused: false })).toBe(false);
+  });
+
+  it("keeps the selection rules regardless of focus", () => {
+    const ed = makeEditor(boldDoc);
+    // empty selection
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1)));
+    expect(isBubbleMenuVisible(ed, ed.state, { editorFocused: true, menuFocused: true })).toBe(false);
+
+    // code block
+    const code = makeEditor({ type: "doc", content: [{ type: "codeBlock", content: [{ type: "text", text: "abc" }] }] });
+    code.view.dispatch(code.state.tr.setSelection(TextSelection.create(code.state.doc, 1, 3)));
+    expect(isBubbleMenuVisible(code, code.state, { editorFocused: true, menuFocused: true })).toBe(false);
+  });
+
+  it("detects whether the active element is inside the menu", () => {
+    const menu = document.createElement("div");
+    const button = document.createElement("button");
+    menu.appendChild(button);
+    document.body.appendChild(menu);
+    expect(isElementFocusWithin(menu, button)).toBe(true);
+    expect(isElementFocusWithin(menu, document.body)).toBe(false);
+    expect(isElementFocusWithin(null, button)).toBe(false);
+    expect(isElementFocusWithin(menu, null)).toBe(false);
+  });
+
+  it("hides on blur only when focus moves outside both the menu and the editor", () => {
+    const menu = document.createElement("div");
+    const menuButton = document.createElement("button");
+    const editorDom = document.createElement("div");
+    const editorButton = document.createElement("button");
+    menu.appendChild(menuButton);
+    editorDom.appendChild(editorButton);
+    expect(shouldHideBubbleMenuOnBlur(menuButton, menu, editorDom)).toBe(false);
+    expect(shouldHideBubbleMenuOnBlur(editorButton, menu, editorDom)).toBe(false);
+    expect(shouldHideBubbleMenuOnBlur(document.body, menu, editorDom)).toBe(true);
+    expect(shouldHideBubbleMenuOnBlur(null, menu, editorDom)).toBe(true);
+  });
+
+  it("renders the formatting toolbar when the editor has a non-empty selection", async () => {
+    const ed = makeEditor(boldDoc);
+    // jsdom lacks Range layout APIs used by ProseMirror coordsAtPos (BubbleMenu positioning).
+    const rangeProto = Range.prototype as unknown as {
+      getClientRects?: () => DOMRectList;
+      getBoundingClientRect?: () => DOMRect;
+    };
+    const prevRects = rangeProto.getClientRects;
+    const prevBounds = rangeProto.getBoundingClientRect;
+    const zeroRect = { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    rangeProto.getClientRects = (() => ({ length: 0, item: () => null })) as unknown as () => DOMRectList;
+    rangeProto.getBoundingClientRect = () => zeroRect;
+    try {
+      const view = render(<EditorBubbleMenu editor={ed} />);
+      act(() => {
+        ed.view.focus();
+        ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1, 4)));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const toolbar = document.querySelector('[role="toolbar"][aria-label="Text formatting"]');
+      expect(toolbar).not.toBeNull();
+      expect(toolbar?.querySelectorAll("button").length).toBe(7);
+      view.unmount();
+    } finally {
+      if (prevRects) rangeProto.getClientRects = prevRects;
+      else delete rangeProto.getClientRects;
+      if (prevBounds) rangeProto.getBoundingClientRect = prevBounds;
+      else delete rangeProto.getBoundingClientRect;
+    }
   });
 });
