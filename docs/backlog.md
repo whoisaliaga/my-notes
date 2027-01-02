@@ -99,3 +99,17 @@ Priorities: **P0** MVP-critical, **P1** next, **P2** later, **P3** future.
 3. Applicable docs/help updated.
 4. `pnpm typecheck`, `pnpm test` green; E2E for UI flows that are claimed complete.
 5. Risk line stated; high-risk items get independent verification.
+
+## 5. Estado de implementación (actualizado 2027-01-02 en RW-01.1)
+
+- **Implementados:** B1–B16 (incluye export PDF/HTML/DOCX y import Markdown), B17–B21 (plantillas,
+  wiki links, backlinks, grafo, backup/restore, zip de notebook, modo foco), B22–B30 (GitHub
+  device flow, linking, sync engine, conflictos, historial/restore, import repo, outbox, auto-sync,
+  Tauri desktop Linux). Option 3.1–3.4 del editor (slash menu, bubble menu, barra de tablas, toggle
+  block) también implementadas.
+- **Pendientes:** B31 (referencias DOI/BibTeX/citas; RW-06), B33 (IA; RW-10), B34 (búsqueda
+  semántica; RW-10), B35 (colaboración en tiempo real; futura), B37–B39 (seguridad, a11y,
+  performance; RW-01.3 y transversales), Option 3.5–3.7 del editor (RW-01.2), vault local /
+  explorador de archivos / visor PDF / Google Drive (RW-02 a RW-07).
+- El detalle por fase y estado está en `docs/research-workspace/DEVELOPMENT_ROADMAP.md` y
+  `docs/research-workspace/RW_01_1_REPORT.md`.

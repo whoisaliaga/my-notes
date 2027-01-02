@@ -58,13 +58,14 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 | T4 | S2 | Block editor (Tiptap): marks, headings, lists, checklists, links, quotes, footnotes, tables, callouts | inline | 9710c05 |
 | T5 | S2 | Code blocks (highlight), KaTeX math, Mermaid diagrams, autosave + save status | inline | 9710c05, f2dd044 |
 | T6 | S3 | Assets: upload/paste/drag images, resize/align/caption/alt/replace/delete; PDF attachments; validation | inline | 48c7edb, 9710c05 |
-| T7 | S5 | Global search (title/content/tags), backlinks, templates, focus mode, themes | inline | 9710c05 (backlinks pending) |
-| T8 | S5 | Backup/restore, Markdown import/export, notebook export, PDF/HTML/DOCX export | inline | 9710c05 (PDF/HTML/DOCX pending) |
-| T9 | S4 | GitHub integration: OAuth device flow, repo link, manual/auto sync, history, restore, conflicts | inline | in progress (worker) |
-| T10 | S4, S5 | Markdown projection + lossy-format report; offline pending-ops queue and reconnect replay | inline | 48c7edb (engine in progress) |
+| T7 | S5 | Global search (title/content/tags), backlinks, templates, focus mode, themes | inline | 9710c05, 7f61dd8, c26e30c |
+| T8 | S5 | Backup/restore, Markdown import/export, notebook export, PDF/HTML/DOCX export | inline | 9710c05, 55aeec5, 673d939 |
+| T9 | S4 | GitHub integration: OAuth device flow, repo link, manual/auto sync, history, restore, conflicts | inline | c1b5ad8, 4957264, 0f1f9ec, 676b4f3, dc42888, 3636237 |
+| T10 | S4, S5 | Markdown projection + lossy-format report; offline pending-ops queue and reconnect replay | inline | 48c7edb, c1b5ad8 |
 | T11 | S12 | Tauri 2 desktop shell, static export, icons, .deb bundle (5de84dc) | inline | 5de84dc |
-| T12 | S6, S9 | Academic: DOI/BibTeX references, IEEE/APA citations, bidirectional links, knowledge graph | inline | — |
+| T12 | S6, S9 | Academic: bidirectional links + knowledge graph (done), DOI/BibTeX references, IEEE/APA citations (pending RW-06) | inline | c6e2b0b, 7f61dd8, 7a859b6 (references pending) |
 | T13 | S6, S9 | AI assistant, semantic search (pgvector), exam generation, real-time collaboration | inline | — |
+| T14 | S2, S12 | Editor quality-of-life Option 3: slash menu (3.1), bubble menu (3.2), table toolbar (3.3), toggle block (3.4), consolidated in RW-01.1; 3.5–3.7 pending RW-01.2 | inline | 6debc93, 2405f43, bf5c0ca, 5e413d8 |
 
 ## Log
 
@@ -75,3 +76,7 @@ Feature: `pkms` · Branch: `feat/pkms` · Phases: design docs → MVP (Phase 1) 
 - L5: Sprint D done — domain parsers/renderers/zip (55aeec5, 54 tests) and Export/Import dialogs + Markdown-only repo import (`673d939`); 247 tests green, tsc clean, build OK, browser smoke of Export/Import dialogs.
 - L6: Sprint E done — link index (Dexie v2) + wikiLink node/[[ suggestions/markdown projection (c6e2b0b) and Refs tab backlinks/outbound (`7f61dd8`); 283 tests green; browser smoke: [[ suggestion popup, wiki link insertion + navigation to target, backlink shown in Refs tab.
 - L7: Sprint F done — knowledge graph dialog (forced layout in SVG, scope/tag filter/zoom, click-to-open), tag/notebook search filters + library Tags section, find & replace bar (Ctrl+F). 321 tests green; browser smoke: graph 5 nodes/1 edge + click navigates, find bar 1/1 active match, tag chip in palette. Commit `c26e30c`; tag counts aligned to items only.
+- L8 (2027-01-02): Sprint G / Option 3.4 toggle block committed as `6debc93` (markdown `<details>` projection and toolbar option).
+- L9 (2027-01-02): RW-00.0 audit and design completed — 16 documents + 8 ADRs created under `docs/research-workspace/`; baseline 33 test files / 360 tests green, typecheck exit 0. No commits in RW-00.0.
+- L10 (2027-01-02): RW-01.0 baseline completed — 6 documents under `docs/research-workspace/`; verified `pnpm typecheck` (exit 0), `pnpm test` (33 files / 360 tests), `pnpm build` (exit 0), `cargo check --offline` (exit 0). ADRs remained PROPOSED pending owner approval.
+- L11 (2027-01-02, RW-01.1): owner approved D-01..D-09. Created branch `feat/research-workspace-rw01` and committed docs/ADRs (`f144412`), extracted `blockActions` (`fe27753`), consolidated Option 3.1–3.3 (`2405f43`), fixed E-01 bubble menu focus (`bf5c0ca`), fixed E-02/E-03/E-04/E-05 slash menu dismissal, viewport positioning, ARIA and media commands (`5e413d8`). Verification: `pnpm typecheck` exit 0; `pnpm test` 33 files / 388 tests passed; `pnpm build` exit 0. Browser smoke on localhost verified slash popup/ARIA/keyboard/Escape/reopen/clamping, table toolbar 3→4 rows and bubble menu rendering. Option 3.5–3.7 remain pending for RW-01.2.

@@ -113,9 +113,9 @@ flowchart LR
 | # | Decision | Rationale |
 | --- | --- | --- |
 | ADR-1 | Next.js (App Router) + React + TypeScript strict + Tailwind + shadcn-style primitives | Matches request; server components not required for local-first, but same framework supports future backend routes |
-| ADR-2 | Tiptap v2 (ProseMirror) for the editor with custom extensions | Request; indispensable for block model + JSON canonical |
+| ADR-2 | Tiptap v3 (ProseMirror) for the editor with custom extensions | Request; indispensable for block model + JSON canonical (implemented with `@tiptap/core ^3.35.3`; see `package.json:19`) |
 | ADR-3 | IndexedDB via Dexie as local system of record; no backend in the MVP | "evita introducir servicios innecesarios en el MVP"; local-first is the product requirement; Postgres/MinIO/S3 add ops cost without user value at single-user scale |
-| ADR-4 | Assets stored as blobs in IndexedDB, content-addressed by SHA-256; exported to repo as `assets/<hash>-<name>` | No MinIO/S3 needed; portable; references survive page moves |
+| ADR-4 | Assets stored as blobs in IndexedDB, content-addressed by SHA-256; exported to repo as `assets/<slug-name>-<hash8>.<ext>` (`assetRepoPath`, `src/domain/layout.ts:80-88`) | No MinIO/S3 needed; portable; references survive page moves |
 | ADR-5 | No FastAPI/Postgres in MVP; introduce a thin FastAPI sync gateway in Phase 3 for OAuth token custody when running as a web app; Tauri build uses OS keychain instead | Avoids exposing GitHub tokens to browser JS unnecessarily; avoids backend in Phase 1 |
 | ADR-6 | Postgres/pgvector deferred to Phase 4 semantic search; Phase 1–3 search uses local token index in IndexedDB | Avoid unnecessary services; local search is offline-capable |
 | ADR-7 | JSON is canonical, Markdown is a generated projection with a lossy report | Satisfies "JSON como representación canónica y genera Markdown legible"; avoids round-trip loss |
@@ -132,3 +132,17 @@ flowchart LR
 - The **sync engine** receives a `GitHubTransport` interface and a repository instance; it never touches DOM/UI.
 - **Exporters** are pure functions from domain types + asset loader to file bytes; they never read IndexedDB directly.
 - **UI** components consume hooks that wrap stores/repositories.
+
+## 8. Research Workspace evolution (accepted architecture)
+
+The RW-00/RW-01 design lives under [`docs/research-workspace/`](research-workspace/README.md).
+The owner accepted D-01..D-09 and ADR-0001..ADR-0008 on 2027-01-02 (all `ACCEPTED`), as proposed
+architecture for future phases; only the editor Option 3.1–3.3 consolidation is implemented so far.
+Key accepted directions: hybrid vault (ProseMirror JSON canonical for notes + on-disk vault +
+Markdown projection + Dexie index/rebuildable cache), PDF.js viewer with non-destructive sidecar
+annotations, academic references via CSL engine, Google Drive sync as a separate `SyncProvider`
+with single-writer-per-path coexistence with GitHub, and platform adapters keeping the web build
+working. Implementation phases are defined in
+[`docs/research-workspace/DEVELOPMENT_ROADMAP.md`](research-workspace/DEVELOPMENT_ROADMAP.md);
+RW-01.1 status in
+[`docs/research-workspace/RW_01_1_REPORT.md`](research-workspace/RW_01_1_REPORT.md).

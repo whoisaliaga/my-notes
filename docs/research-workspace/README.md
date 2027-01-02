@@ -26,6 +26,9 @@ Documentación de auditoría, evolución arquitectónica y planificación del Re
 | [RW_01_GIT_STRATEGY.md](RW_01_GIT_STRATEGY.md) | Rama propuesta `feat/research-workspace-rw01` y secuencia de commits atómicos. |
 | [EDITOR_PENDING_CHANGES_REVIEW.md](EDITOR_PENDING_CHANGES_REVIEW.md) | Revisión de los cambios preexistentes de Option 3.1–3.3 (slash menu, bubble menu, tabla) y criterios de consolidación. |
 | [RW_01_0_REPORT.md](RW_01_0_REPORT.md) | Informe final de RW-01.0 (secciones A–L). |
+| [RW_01_1_REPORT.md](RW_01_1_REPORT.md) | Informe final de RW-01.1 (secciones A–N): consolidación del editor, E-01..E-05, commits, verificaciones y estado remoto. |
+| [EDITOR_CONSOLIDATION_REPORT.md](EDITOR_CONSOLIDATION_REPORT.md) | Consolidación de Option 3.1–3.3 y resolución detallada de E-01..E-05. |
+| [EDITOR_REGRESSION_MATRIX.md](EDITOR_REGRESSION_MATRIX.md) | Matriz de regresión por capacidad del editor y evidencias de tests. |
 
 ## ADRs (estado ACCEPTED, aprobados 2027-01-02)
 

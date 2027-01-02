@@ -165,46 +165,50 @@ Gaps reported when the engine landed; fix before exposing UI:
 
 ## Option 3 — Editor quality-of-life
 
-### 3.1 Slash menu `/` — M
+> Estado tras RW-01.1 (2027-01-02): **3.1, 3.2, 3.3 y 3.4 implementadas**; **3.5, 3.6 y 3.7
+> pendientes** en RW-01.2 (ver `docs/research-workspace/RW_01_EXECUTION_PLAN.md`). Detalle en
+> `docs/research-workspace/EDITOR_CONSOLIDATION_REPORT.md`.
+
+### 3.1 Slash menu `/` — M — **DONE** `2405f43`, `5e413d8`
 - Install `@tiptap/suggestion`; trigger `/` at start/after whitespace; floating list grouped
   (Basic / Lists / Blocks / Insert / Media) reusing `applyBlock` actions + image/PDF pickers;
   keyboard navigation; fuzzy filter on label+keywords; closes on Esc/blur.
 - Tests: suggestion items list, applyBlock mapping (extend existing `applyBlock` to pure helper).
 
-### 3.2 Bubble menu on selection (`@tiptap/react/menus` BubbleMenu) — S
+### 3.2 Bubble menu on selection (`@tiptap/react/menus` BubbleMenu) — S — **DONE** `2405f43`, `bf5c0ca`
 - Compact floating toolbar (Bold, Italic, Underline, Strike, Highlight, Code, Link) shown on text
   selection; same `useEditorState` pattern as the toolbar; hidden in code blocks where N/A.
 - Tests: component renders actions for a selection (RTL with headless editor is limited → verify
   in browser smoke + unit for snapshot/labels).
 
-### 3.3 Table context toolbar — S–M
+### 3.3 Table context toolbar — S–M — **DONE** `2405f43`
 - When cursor is in a table: small floating bar in the toolbar (or under the table) with add
   row/col above/below, delete row/col, merge/split cells, toggle header row, delete table; commands
   already exist in Tiptap table extension.
 - Tests: command availability on a headless editor with a table.
 
-### 3.4 Collapsible (toggle) block — S–M
+### 3.4 Collapsible (toggle) block — S–M — **DONE** `6debc93`
 - New block node `toggleBlock` (`content: "block+"`, attr `open`, header summary via `toggleSummary`
   or first paragraph as summary) with CSS disclosure triangle; command in block select + slash
   menu; markdown projection as `<details><summary>…</summary> … </details>` (lossy note) and import
   fallback to blockquote/callout.
 - Tests: node round-trip, open/close command, markdown projection.
 
-### 3.5 Desktop clipboard image paste verification + fallback — S
+### 3.5 Desktop clipboard image paste verification + fallback — S — **PENDING (RW-01.2)**
 - Verify in the Tauri window (`ctrl+v` of a real image); if WebKitGTK does not expose clipboard
   files, add `tauri-plugin-clipboard-manager` readImage/readText command path: toolbar "Paste
   image" or `handlePaste` fallback calling a Tauri command returning base64 → `putAsset`.
 - Verify with the desktop build (launch + AT-SPI can't type; document manual check + automated
   browser check already existing).
 
-### 3.6 Reading/presentation mode + editor typography settings — S–M
+### 3.6 Reading/presentation mode + editor typography settings — S–M — **PENDING (RW-01.2)**
 - Settings: `editorFontFamily`, `editorFontSize`, `editorLineHeight` (persisted) applied as CSS
   vars on `[data-pkms-editor]`; settings entry in command palette or small popover in More menu.
 - Reading mode toggles: hides toolbar, breadcrumb quick buttons and title chrome (keeps TOC via
   inspector); shortcut `Ctrl+Shift+R`; `presentation` uses Fullscreen API.
 - Tests: settings persistence (existing pattern), CSS var application in EditorPane.
 
-### 3.7 Section numbering — S
+### 3.7 Section numbering — S — **PENDING (RW-01.2)**
 - Optional `sectionNumbering` setting: CSS counters on h1–h3 in `.pkms-editor` (no doc mutation);
   markdown export unaffected; toggle in editor settings/palette.
 - Tests: settings + class toggle presence.
@@ -212,6 +216,10 @@ Gaps reported when the engine landed; fix before exposing UI:
 ---
 
 ## Option 4 — Academic references & citations
+
+> Estado: **PENDIENTE (RW-06)**. Diseño ampliado en
+> `docs/research-workspace/ACADEMIC_REFERENCE_DESIGN.md` (D-07: evaluar Citation.js y usar motor
+> CSL compatible; IEEE y APA 7; BibTeX y RIS; Crossref en fase posterior).
 
 ### 4.1 Reference library store (Dexie v3 + repository) — S–M
 - `references` table (see global changes); repository CRUD, search by title/author/key, list.

@@ -13,21 +13,22 @@ Design deliverables first (see [`docs/`](docs)) and implementation by phases (se
 | Area | State | Verified by |
 | --- | --- | --- |
 | PRD, requirements, acceptance criteria | done | docs/PRD.md |
-| Architecture + ADRs, data model, API contracts, wireframes, security & sync strategy, backlog | done | docs/*.md |
-| Local data layer (Dexie schema v1, repositories, ordering, trash/restore, duplicate, search index, content-addressed assets) | done | `src/data/*.test.ts` (56 tests) |
+| Architecture + ADRs, data model, API contracts, wireframes, security & sync strategy, backlog | done | docs/*.md and docs/research-workspace/*.md |
+| Local data layer (Dexie schema v1→v2, repositories, ordering, trash/restore, duplicate, search index, links index, content-addressed assets) | done | `src/data/*.test.ts` |
 | Autosave state machine + page switching flush | done | `src/state/workspace.test.ts` |
-| Backup export/import (archive round-trip, validation, merge mode) | done (logic + tests; UI wiring pending) | `src/data/backup.test.ts` |
-| Markdown projection + lossy report (domain) | done (unit tests) | `src/domain/domain.test.ts` |
-| UI shell (3 panels, library tree, dialogs, search, inspector, themes, compact overlay layout, templates, focus mode) | implemented | `pnpm build` + browser smoke on localhost (create notebook/chapter/page, DnD move, rename, search, TOC, themes, focus mode) |
-| Block editor (Tiptap: marks, headings, lists, task list, tables, callouts, definitions, footnotes, code highlight + language picker, KaTeX, Mermaid, drag handle, block reorder) | implemented | `src/editor/editor.test.ts` (schema + round-trip) + browser smoke (code/hljs, KaTeX, Mermaid SVG, autosave, persistence after reload) |
-| Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | `src/data/*.test.ts` (validation/storage) + browser smoke (clipboard image paste → reload persisted, PDF attachment card) |
-| GitHub sync engine (transports, three-way decision, conflict records + resolution, public-repo guard, outbox replay, lossy report) | done (logic + tests; no UI yet) | `src/sync/syncEngine.test.ts` + `githubTransport.test.ts` (23 tests) |
-| OAuth UI, repo link/create UI, conflict UI, history/restore UI, auto-sync, remote asset download, foreign repo import | **not implemented** | Phase 3 |
-| Desktop app (Tauri 2, Linux): native window, static frontend embed, persistent IndexedDB in the app data dir, `.deb` bundle (AppImage not built, see docs/desktop.md) | done | window + full AT-SPI tree verified on Ubuntu 26.10; WebKit `IndexedDB.sqlite3` created with all 10 stores under `~/.local/share/dev.mynotes.pkms` |
-| PDF/DOCX/HTML export, Markdown import, wiki links/backlinks, AI, citations, knowledge graph | **not implemented** | planned Phase 2–4 |
+| Backup export/import (archive round-trip, validation, merge mode) + UI | done | `src/data/backup.test.ts` + `src/ui/BackupDialog.tsx` |
+| Markdown projection + lossy report (domain) | done | `src/domain/domain.test.ts` |
+| UI shell (3 panels, library tree, dialogs, search, inspector, themes, compact overlay layout, templates, focus mode) | implemented | `pnpm build` + browser smoke |
+| Block editor (Tiptap v3: marks, headings, lists, task list, tables, callouts, definitions, footnotes, code highlight + language picker, KaTeX, Mermaid, toggle blocks, drag handle, block reorder, slash menu, bubble menu, table toolbar) | implemented (Option 3.1–3.3 consolidated in RW-01.1; Option 3.5–3.7 pending) | `src/editor/editor.test.ts`, `slashMenu.test.ts`, `InlineMenus.test.tsx` + browser smoke |
+| Images (upload/paste/drop, caption, alt, resize width, align, replace, delete) & PDF attachments | implemented | `src/data/*.test.ts` + browser smoke |
+| GitHub sync engine + UI: device flow, repo create/link, manual/auto sync, conflict resolution, history/restore, remote assets, foreign repo import, public-repo guard | implemented (unit/integration tested; live GitHub flow NOT VERIFIED in the RW-00/RW-01 audits) | `src/sync/*.test.ts`, `src/state/sync.test.ts`, `src/ui/*Dialog.test.tsx` |
+| Desktop app (Tauri 2, Linux): native window, static frontend embed, persistent IndexedDB in the app data dir, `.deb` bundle (AppImage not built, see docs/desktop.md) | done | docs/desktop.md; `.deb` and binary artifacts under `src-tauri/target/release/` |
+| Markdown import, HTML/DOCX/PDF/ZIP export, wiki links/backlinks, knowledge graph, find & replace | done | `src/domain/*.test.ts`, `src/ui/ExportDialog.test.tsx`, `ImportDialog.test.tsx`, `GraphDialog.test.tsx`, browser smoke |
+| Automated E2E, accessibility, security and performance suites | pending (planned RW-01.3; Playwright/axe not installed) | `docs/research-workspace/TESTING_STRATEGY.md` |
+| PDF viewer/annotations, academic references (citations), AI, local file vault/file explorer, Google Drive sync, Windows/macOS/mobile builds | **not implemented** (planned RW-02..RW-11) | `docs/research-workspace/DEVELOPMENT_ROADMAP.md` |
 
-Nothing in "not implemented" is simulated: the UI shows "Phase 3" placeholders instead of fake
-sync buttons.
+As of RW-01.1 the automated suite has 33 test files and 388 passing tests (`pnpm test`).
+Untested runtime behaviour is reported as NOT VERIFIED, not as done.
 
 ## Stack (and justified deviations from the brief)
 
@@ -73,9 +74,10 @@ pnpm desktop:build    # static export + release binary + .deb / AppImage bundles
 
 Details, install commands, data location and limitations: [`docs/desktop.md`](docs/desktop.md).
 
-No environment variables are required for the MVP (no network calls at all). GitHub OAuth (Phase 3)
-uses the Device Flow with a public client id and no client secret; see `docs/architecture.md`
-ADR-5 and `docs/api-contracts.md` §3 for the gateway contract. Never put tokens in the repository,
+The offline core needs no environment variables. GitHub integration uses the OAuth Device Flow
+with a public client id (`NEXT_PUBLIC_GITHUB_CLIENT_ID`) and no client secret; see
+`docs/architecture.md` ADR-5 and `docs/api-contracts.md` §3. The web build keeps the token in
+memory; the Tauri build stores it in the OS keychain. Never put tokens in the repository,
 IndexedDB, backups or exports.
 
 ## Project structure
