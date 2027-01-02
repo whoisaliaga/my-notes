@@ -209,7 +209,10 @@ export function buildExtensions(opts: BuildExtensionsOptions): Extensions {
     ...(opts.wiki?.listTargets && opts.wiki.suggestionsEnabled !== false
       ? [WikiSuggestion.configure({ listTargets: opts.wiki.listTargets })]
       : []),
-    SlashMenu,
+    SlashMenu.configure({
+      insertFiles: (editor, files) =>
+        insertFilesAtSelection(editor.view, files, { notebookId: opts.notebookId, onError: opts.onError }),
+    }),
     BindEditor,
   ];
 }
